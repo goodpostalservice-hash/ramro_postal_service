@@ -15,6 +15,7 @@ class LoginScreen extends GetView<AuthController> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(),
       backgroundColor: appTheme.gray25,
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),

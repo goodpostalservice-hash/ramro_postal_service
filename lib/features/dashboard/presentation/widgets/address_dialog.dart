@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -185,18 +188,23 @@ class _AddressDetailsCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(14),
                     child: AspectRatio(
                       aspectRatio: 16 / 10, // similar proportion as screenshot
-                      child: GoogleMap(
-                        liteModeEnabled: true,
-                        zoomControlsEnabled: false,
-                        mapToolbarEnabled: false,
-                        initialCameraPosition: CameraPosition(
-                          zoom: 17.0,
-                          target: LatLng(
-                            destinationLocation.latitude,
-                            destinationLocation.longitude,
-                          ),
-                        ),
-                      ),
+                      // A native GoogleMap here stops Flutter painting the
+                      // button below it on iOS (liteMode is Android-only),
+                      // so iOS gets a static image instead.
+                      child: Platform.isIOS
+                          ? _StaticMapPreview(location: destinationLocation)
+                          : GoogleMap(
+                              liteModeEnabled: true,
+                              zoomControlsEnabled: false,
+                              mapToolbarEnabled: false,
+                              initialCameraPosition: CameraPosition(
+                                zoom: 17.0,
+                                target: LatLng(
+                                  destinationLocation.latitude,
+                                  destinationLocation.longitude,
+                                ),
+                              ),
+                            ),
                     ),
                   ),
 
@@ -236,6 +244,36 @@ class _AddressDetailsCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _StaticMapPreview extends StatelessWidget {
+  const _StaticMapPreview({required this.location});
+
+  final LatLng location;
+
+  @override
+  Widget build(BuildContext context) {
+    final coords = '${location.latitude},${location.longitude}';
+    final url =
+        'https://maps.googleapis.com/maps/api/staticmap'
+        '?center=$coords&zoom=17&size=640x400&scale=2'
+        '&markers=color:red%7C$coords'
+        '&key=${dotenv.get('GOOGLE_MAP_API_KEY', fallback: '')}';
+
+    final placeholder = Container(
+      color: appTheme.gray100,
+      alignment: Alignment.center,
+      child: Icon(Icons.place, color: appTheme.orangeBase, size: 32),
+    );
+
+    return Image.network(
+      url,
+      fit: BoxFit.cover,
+      loadingBuilder: (_, child, progress) =>
+          progress == null ? child : placeholder,
+      errorBuilder: (_, __, ___) => placeholder,
     );
   }
 }

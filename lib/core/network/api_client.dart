@@ -4,6 +4,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:logarte/logarte.dart';
+import '../constants/logarte_util.dart';
 import '../storage/token_provider.dart';
 import '../exceptions/api_exceptions.dart';
 
@@ -69,6 +71,7 @@ class ApiClient {
         },
       ),
     );
+    _dio.interceptors.add(LogarteDioInterceptor(logarte));
 
     if (kDebugMode) {
       _dio.interceptors.add(

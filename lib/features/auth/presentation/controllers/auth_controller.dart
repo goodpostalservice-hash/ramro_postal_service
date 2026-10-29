@@ -133,21 +133,28 @@ class AuthController extends GetxController {
 
       final result = await registerUseCase(request);
 
-      result.fold(
-        (failure) {
+      await result.fold<Future<void>>(
+        (failure) async {
           _showSnack(failure.message, isError: true);
         },
         (response) async {
-          await Get.find<SecureStorageService>().saveAccessToken(
-            response.data!.token!,
-          );
+          final token = response.data?.token;
+          final user = response.data?.user;
+          if (response.success != true || token == null || user == null) {
+            _showSnack(
+              response.message ?? 'Registration failed',
+              isError: response.success != true,
+            );
+            return;
+          }
+
+          await Get.find<SecureStorageService>().saveAccessToken(token);
           await SStorageUtil.saveUserData(
             userData: UserData(
-              name:
-                  "${response.data!.user!.firstName!} ${response.data!.user!.lastName!}",
-              email: response.data!.user!.email!,
-              phone: response.data!.user!.phone!,
-              userType: response.data!.user!.userType!,
+              name: "${user.firstName ?? ''} ${user.lastName ?? ''}".trim(),
+              email: user.email ?? '',
+              phone: user.phone ?? '',
+              userType: user.userType ?? 'user',
             ),
           );
 

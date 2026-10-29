@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:flutter_mapbox_navigation_plus/flutter_mapbox_navigation_plus.dart';
-import 'package:ramro_postal_service/routes/app_routes.dart';
 
 class MapboxNavigationController extends GetxController {
   final RxBool isInitialized = false.obs;
@@ -113,7 +112,9 @@ class MapboxNavigationController extends GetxController {
     await MapBoxNavigation.instance.finishNavigation();
     isNavigating.value = false;
     routeBuilt.value = false;
-    Get.offAllNamed(AppRoutes.home);
+    // No route change: navigation is a native screen over Flutter, so closing
+    // it returns to the dashboard. offAllNamed(home) disposed the dashboard's
+    // controllers (CommonController etc.).
   }
 
   Future<void> _onRouteEvent(e) async {

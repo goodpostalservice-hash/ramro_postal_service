@@ -1,5 +1,4 @@
-# Uncomment this line to define a global platform for your project
-# platform :ios, '13.0'
+platform :ios, '15.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -27,6 +26,9 @@ require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelpe
 
 flutter_ios_podfile_setup
 
+# Native map keys come from .env (see scripts/generate_secrets.sh).
+system('sh', File.join(File.dirname(File.realpath(__FILE__)), 'scripts', 'generate_secrets.sh'))
+
 target 'Runner' do
   use_frameworks!
 
@@ -39,5 +41,28 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+
+    # permission_handler: compile in only the permissions the app requests,
+    # otherwise App Store Connect flags missing usage descriptions (ITMS-90683).
+    target.build_configurations.each do |config|
+      config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [
+        '$(inherited)',
+        'PERMISSION_CAMERA=1',
+        'PERMISSION_LOCATION=1',
+      ]
+    end
+  end
+end
+
+# MapboxNavigation's podspec excludes arm64 simulators on Intel hosts via a
+# NATIVE_ARCH_64_BIT conditional. Flutter can't evaluate it and drops arm64 for
+# every simulator, which iOS 26+ simulators (arm64-only) reject. All Mapbox
+# binaries ship arm64 simulator slices, so strip the conditional.
+post_integrate do |installer|
+  support_dir = File.join(installer.sandbox.root, 'Target Support Files')
+  Dir.glob(File.join(support_dir, '{MapboxNavigation,Pods-Runner,Pods-RunnerTests}', '*.xcconfig')).each do |path|
+    lines = File.readlines(path)
+    kept = lines.reject { |line| line.start_with?('EXCLUDED_ARCHS') }
+    File.write(path, kept.join) if kept.length != lines.length
   end
 end

@@ -8,7 +8,9 @@ class RegisterResponse {
   RegisterResponse.fromJson(Map<String, dynamic> json) {
     success = json['success'];
     message = json['message'];
-    data = json['data'] != null ? Data.fromJson(json['data']) : null;
+    data = json['data'] is Map<String, dynamic>
+        ? Data.fromJson(json['data'])
+        : null;
   }
 
   Map<String, dynamic> toJson() {

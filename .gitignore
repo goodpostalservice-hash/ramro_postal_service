@@ -57,3 +57,8 @@ android/java_pid*.hprof
 
 # Local secret
 android/app/src/main/res/values/mapbox_access_token.xml
+# iOS native keys generated from .env
+ios/Flutter/Secrets.xcconfig
+
+# Old iOS handover files (expired certs, secrets)
+ramro_ios_files/

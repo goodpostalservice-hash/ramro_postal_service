@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import 'package:get/get.dart';
+import 'package:logarte/logarte.dart';
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
 import 'package:ramro_postal_service/core/storage/storage_util.dart';
 import 'package:ramro_postal_service/routes/app_routes.dart';
 
+import '../../../../../../core/constants/logarte_util.dart';
 import '../../../../../../core/models/user_model.dart';
 import '../controllers/select_role_controller.dart';
 
@@ -123,11 +125,14 @@ class _AppLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Image.asset(
-      AppAssets.iconsSmallLogo,
-      width: AppSizes.logoLg,
-      height: AppSizes.logoLg,
-      fit: BoxFit.contain,
+    return LogarteMagicalTap(
+      logarte: logarte,
+      child: Image.asset(
+        AppAssets.iconsSmallLogo,
+        width: AppSizes.logoLg,
+        height: AppSizes.logoLg,
+        fit: BoxFit.contain,
+      ),
     );
   }
 }

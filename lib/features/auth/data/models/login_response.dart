@@ -17,7 +17,9 @@ class LoginResponse {
     success = json['success'];
     message = json['message'];
     isVerified = json['is_verified'];
-    data = json['data'] != null ? Data.fromJson(json['data']) : null;
+    data = json['data'] is Map<String, dynamic>
+        ? Data.fromJson(json['data'])
+        : null;
     verification = json['verification'] != null
         ? Verification.fromJson(json['verification'])
         : null;

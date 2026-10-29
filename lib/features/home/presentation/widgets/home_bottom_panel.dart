@@ -159,30 +159,34 @@ class BottomPanelState extends State<BottomPanel> {
                             MapboxNavigationController(),
                           );
 
-                          // await mapboxNavigationController.startNavigation(
-                          //   originLat: driverController
-                          //       .myCurrentLocation
-                          //       .value
-                          //       .latitude,
-                          //   originLng: driverController
-                          //       .myCurrentLocation
-                          //       .value
-                          //       .longitude,
-                          //   destinationLat: driverController
-                          //       .destinationCoordinates
-                          //       .value
-                          //       .latitude,
-                          //   destinationLng: driverController
-                          //       .destinationCoordinates
-                          //       .value
-                          //       .longitude,
-                          //   simulateRoute: false,
-                          // );
-                          print(
-                            "######################################################",
-                          );
-                          print(driverController.myCurrentLocation.value);
-                          print(driverController.destinationCoordinates);
+                          try {
+                            await mapboxNavigationController.startNavigation(
+                              originLat: driverController
+                                  .myCurrentLocation
+                                  .value
+                                  .latitude,
+                              originLng: driverController
+                                  .myCurrentLocation
+                                  .value
+                                  .longitude,
+                              destinationLat: driverController
+                                  .destinationCoordinates
+                                  .value
+                                  .latitude,
+                              destinationLng: driverController
+                                  .destinationCoordinates
+                                  .value
+                                  .longitude,
+                              destinationName: widget.addressTitle,
+                              simulateRoute: false,
+                            );
+                          } catch (e) {
+                            debugPrint('Navigation failed to start: $e');
+                            Get.snackbar(
+                              'Navigation unavailable',
+                              'Could not start navigation. Please try again.',
+                            );
+                          }
                         },
                         loadingText: '',
                         variant: buttonIndex == 0
