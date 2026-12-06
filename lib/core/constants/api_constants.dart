@@ -12,6 +12,7 @@ class ApiConstant {
   static String orderHistory = '$baseUrl/order-history';
   static String updateProfile = '$baseUrl/update-profile';
   static String logout = '$baseUrl/logout';
+  static String deleteMyAccount = '$baseUrl/delete-my-account';
 
   // driver
   static String driverLogin = '$baseUrl/driver/login';

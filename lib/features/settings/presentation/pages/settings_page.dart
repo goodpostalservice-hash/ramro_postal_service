@@ -6,6 +6,7 @@ import 'package:ramro_postal_service/routes/app_routes.dart';
 import '../../../../core/constants/app_exports.dart';
 import '../../../../core/widgets/custom_app_widget.dart';
 import '../controllers/settings_controller.dart';
+import '../widgets/delete_account_dialog.dart';
 
 class SettingsPage extends GetView<SettingsController> {
   const SettingsPage({super.key});
@@ -66,6 +67,27 @@ class SettingsPage extends GetView<SettingsController> {
                   ],
                 ),
               ),
+              AppSpacing.gapXxl,
+              Text('Account', style: CustomTextStyles.headlineSmall_24_500),
+              AppSpacing.gapSm,
+              Text(
+                'Permanently delete your account and all associated data.',
+                style: CustomTextStyles.bodyMediumGray600,
+              ),
+              AppSpacing.gapXxl,
+              Container(
+                decoration: BoxDecoration(
+                  color: appTheme.white,
+                  borderRadius: AppRadius.cardRadius,
+                  border: Border.all(color: appTheme.gray200),
+                ),
+                child: _SettingsTile(
+                  leadingIcon: Icons.delete_outline,
+                  title: 'Delete Account',
+                  isDestructive: true,
+                  onTap: () => showDeleteAccountDialog(context),
+                ),
+              ),
             ],
           ),
         ),
@@ -79,11 +101,13 @@ class _SettingsTile extends StatelessWidget {
     required this.leadingIcon,
     required this.title,
     required this.onTap,
+    this.isDestructive = false,
   });
 
   final IconData leadingIcon;
   final String title;
   final VoidCallback onTap;
+  final bool isDestructive;
 
   @override
   Widget build(BuildContext context) {
@@ -101,19 +125,28 @@ class _SettingsTile extends StatelessWidget {
               width: AppSpacing.giant,
               height: AppSpacing.giant,
               decoration: BoxDecoration(
-                color: appTheme.gray200,
+                color: isDestructive
+                    ? appTheme.errorColor.withValues(alpha: 0.1)
+                    : appTheme.gray200,
                 borderRadius: AppRadius.cardRadius,
               ),
               alignment: Alignment.center,
               child: Icon(
                 leadingIcon,
-                color: appTheme.black,
+                color: isDestructive ? appTheme.errorColor : appTheme.black,
                 size: AppSizes.iconMd,
               ),
             ),
             AppSpacing.horizontalGapMd,
             Expanded(
-              child: Text(title, style: CustomTextStyles.bodyMediumBlack14_400),
+              child: Text(
+                title,
+                style: isDestructive
+                    ? CustomTextStyles.bodyMediumBlack14_400.copyWith(
+                        color: appTheme.errorColor,
+                      )
+                    : CustomTextStyles.bodyMediumBlack14_400,
+              ),
             ),
 
             Icon(

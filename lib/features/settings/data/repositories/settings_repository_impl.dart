@@ -4,6 +4,7 @@ import 'package:dartz/dartz.dart';
 import '../../../../core/error/failures.dart';
 import '../models/terms_data.dart';
 import '../models/privacy_data.dart';
+import '../../../common/data/models/success_respone.dart';
 
 class SettingsRepositoryImpl implements SettingsRepository {
   final SettingsRemoteDataSource remoteDataSource;
@@ -17,6 +18,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
       return Left(ServerFailure(e.toString()));
     }
   }
+
   @override
   Future<Either<Failure, PrivacyData>> getPrivacyPolicy() async {
     try {
@@ -27,5 +29,13 @@ class SettingsRepositoryImpl implements SettingsRepository {
     }
   }
 
-
+  @override
+  Future<Either<Failure, SuccessResponse>> deleteMyAccount() async {
+    try {
+      final result = await remoteDataSource.deleteMyAccount();
+      return Right(result);
+    } catch (e) {
+      return Left(ServerFailure(e.toString()));
+    }
+  }
 }
