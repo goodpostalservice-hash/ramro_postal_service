@@ -12,12 +12,9 @@ class EarningBinding extends Bindings {
   @override
   void dependencies() {
     Get.lazyPut<EarningRemoteDataSource>(
-      () => EarningRemoteDataSourceImpl(
-        apiClient: Get.find<ApiClient>(),
-      ),
+      () => EarningRemoteDataSourceImpl(apiClient: Get.find<ApiClient>()),
       fenix: true,
     );
-
     Get.lazyPut<EarningRepository>(
       () => EarningRepositoryImpl(
         remoteDataSource: Get.find<EarningRemoteDataSource>(),
@@ -27,16 +24,12 @@ class EarningBinding extends Bindings {
 
     // USECASE_INJECTIONS_START
     Get.lazyPut<GetTodayEarningUseCase>(
-      () => GetTodayEarningUseCase(
-        Get.find<EarningRepository>(),
-      ),
+      () => GetTodayEarningUseCase(Get.find<EarningRepository>()),
       fenix: true,
     );
 
     Get.lazyPut<GetEarningUseCase>(
-      () => GetEarningUseCase(
-        Get.find<EarningRepository>(),
-      ),
+      () => GetEarningUseCase(Get.find<EarningRepository>()),
       fenix: true,
     );
 

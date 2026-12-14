@@ -7,7 +7,6 @@ import 'package:ramro_postal_service/core/storage/storage_util.dart';
 import 'package:ramro_postal_service/routes/app_routes.dart';
 
 import '../../../../../../core/constants/logarte_util.dart';
-import '../../../../../../core/models/user_model.dart';
 import '../controllers/select_role_controller.dart';
 
 class SelectRoleView extends GetView<SelectRoleController> {
@@ -57,7 +56,7 @@ class SelectRoleView extends GetView<SelectRoleController> {
                 () => RoleCard(
                   icon: Icons.local_taxi,
                   title: 'Driver',
-                  description: 'Earn money by giving rides',
+                  description: 'Earn money by delivering packages ',
                   isSelected: controller.selectedRole.value == 'driver',
                   onTap: () {
                     controller.selectedRole.value = 'driver';
@@ -71,7 +70,7 @@ class SelectRoleView extends GetView<SelectRoleController> {
                 () => RoleCard(
                   icon: Icons.person,
                   title: 'User',
-                  description: 'Request rides to your destination',
+                  description: 'Find the best delivery service for your needs',
                   isSelected: controller.selectedRole.value == 'user',
                   onTap: () {
                     controller.selectedRole.value = 'user';
@@ -86,13 +85,9 @@ class SelectRoleView extends GetView<SelectRoleController> {
                   onPressed: controller.selectedRole.value == null
                       ? null
                       : () async {
-                          await SStorageUtil.saveUserData(
-                            userData: UserData(
-                              userType: controller.selectedRole.value,
-                            ),
+                          await SStorageUtil.saveUserRole(
+                            controller.selectedRole.value!,
                           );
-                          print("********************");
-                          print(SStorageUtil.getUserData()?.userType);
                           Get.toNamed(AppRoutes.login);
                         },
                   label: 'Continue',

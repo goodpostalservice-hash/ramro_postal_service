@@ -6,13 +6,16 @@ import '../../data/models/update_order_request.dart';
 import '../../data/models/update_order_response.dart';
 import '../repositories/orders_repository.dart';
 
-class UpdateOrderStatusUseCase extends UseCase<UpdateOrderResponse, UpdateOrderRequest> {
+class UpdateOrderStatusUseCase
+    extends UseCase<UpdateOrderResponse, UpdateOrderRequest> {
   final OrdersRepository repository;
 
   UpdateOrderStatusUseCase(this.repository);
 
   @override
-  Future<Either<Failure, UpdateOrderResponse>> call(UpdateOrderRequest request) {
+  Future<Either<Failure, UpdateOrderResponse>> call(
+    UpdateOrderRequest request,
+  ) {
     return repository.updateOrderStatus(request);
   }
 }

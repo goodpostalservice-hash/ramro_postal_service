@@ -4,11 +4,10 @@ import 'package:ramro_postal_service/core/design_system/theme/app_theme.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/widgets/custom_app_widget.dart';
+import '../../../../core/widgets/data_freshness_notice.dart';
+import '../../../../core/widgets/error_state.dart';
 import '../../data/models/terms_data.dart';
 import '../controllers/settings_controller.dart';
-
-// Assume you fetch the TermsData from your API controller
-// TermsData termsData = await api.fetchTerms();
 
 class TermsAndConditionsScreen extends GetView<SettingsController> {
   const TermsAndConditionsScreen({super.key});
@@ -25,44 +24,61 @@ class TermsAndConditionsScreen extends GetView<SettingsController> {
     return Scaffold(
       backgroundColor: appTheme.gray25,
       appBar: backAppBar('Terms and Conditions', context),
-      body: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        itemCount:
-            controller.termsAndConditionsData.value!.sections.length +
-            3, // +3 for Intro, Contact, and bottom spacing
-        itemBuilder: (context, index) {
-          // 1. Introduction Block
-          if (index == 0) {
-            return _buildHeader(context);
-          }
-          // 2. Sections Block
-          else if (index <=
-              controller.termsAndConditionsData.value!.sections.length) {
-            final section =
-                controller.termsAndConditionsData.value!.sections[index - 1];
-            return _buildSection(section);
-          }
-          // 3. Contact Info Block
-          else if (index ==
-              controller.termsAndConditionsData.value!.sections.length + 1) {
-            return _buildContactCard(context);
-          }
-          // 4. Bottom Spacing
-          else {
-            return const SizedBox(height: 40);
-          }
-        },
-      ),
+      body: Obx(() {
+        final terms = controller.termsAndConditionsData.value;
+        if (controller.isGettingTermsAndConditions.value && terms == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (terms == null) {
+          return ErrorState(
+            title: 'Terms and conditions unavailable',
+            message: controller.termsError.value,
+            onRetry: controller.getTermsAndConditions,
+          );
+        }
+
+        return Column(
+          children: [
+            if (controller.termsSnapshot.value?.isStale == true)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: DataFreshnessNotice(
+                  snapshot: controller.termsSnapshot.value,
+                  onRetry: controller.getTermsAndConditions,
+                ),
+              ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 24,
+                ),
+                itemCount: terms.sections.length + 3,
+                itemBuilder: (context, index) {
+                  if (index == 0) return _buildHeader(context, terms);
+                  if (index <= terms.sections.length) {
+                    return _buildSection(terms.sections[index - 1], index);
+                  }
+                  if (index == terms.sections.length + 1) {
+                    return _buildContactCard(context, terms.contactInfo);
+                  }
+                  return const SizedBox(height: 40);
+                },
+              ),
+            ),
+          ],
+        );
+      }),
     );
   }
 
   // ── Header Widget ──
-  Widget _buildHeader(BuildContext context) {
+  Widget _buildHeader(BuildContext context, TermsData terms) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          controller.termsAndConditionsData.value?.title ?? '',
+          terms.title,
           style: const TextStyle(
             fontSize: 28,
             fontWeight: FontWeight.w800,
@@ -70,24 +86,8 @@ class TermsAndConditionsScreen extends GetView<SettingsController> {
           ),
         ),
         const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1976D2).withOpacity(0.1),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Text(
-            'Effective Date: ${controller.termsAndConditionsData.value?.effectiveDate}',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF1976D2),
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
         Text(
-          controller.termsAndConditionsData.value?.introduction ?? '',
+          terms.description,
           style: TextStyle(fontSize: 15, height: 1.6, color: Colors.grey[700]),
         ),
         const SizedBox(height: 32),
@@ -98,7 +98,7 @@ class TermsAndConditionsScreen extends GetView<SettingsController> {
   }
 
   // ── Section Widget (Numbered) ──
-  Widget _buildSection(TermsSection section) {
+  Widget _buildSection(TermsSection section, int number) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 28),
       child: Column(
@@ -118,7 +118,7 @@ class TermsAndConditionsScreen extends GetView<SettingsController> {
                 ),
                 alignment: Alignment.center,
                 child: Text(
-                  '${section.id}',
+                  '$number',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -129,7 +129,7 @@ class TermsAndConditionsScreen extends GetView<SettingsController> {
               // Heading
               Expanded(
                 child: Text(
-                  section.heading,
+                  section.title,
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
@@ -146,7 +146,7 @@ class TermsAndConditionsScreen extends GetView<SettingsController> {
               left: 40,
             ), // Indent body text to align with heading
             child: Text(
-              section.body,
+              section.content,
               style: TextStyle(
                 fontSize: 14.5,
                 height: 1.6,
@@ -160,8 +160,7 @@ class TermsAndConditionsScreen extends GetView<SettingsController> {
   }
 
   // ── Contact Card Widget ──
-  Widget _buildContactCard(BuildContext context) {
-    final contact = controller.termsAndConditionsData.value?.contactInfo;
+  Widget _buildContactCard(BuildContext context, TermsContactInfo contact) {
     return Container(
       margin: const EdgeInsets.only(top: 16),
       padding: const EdgeInsets.all(20),
@@ -171,7 +170,7 @@ class TermsAndConditionsScreen extends GetView<SettingsController> {
         border: Border.all(color: const Color(0xFFE0E0E0)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.03),
+            color: Colors.black.withValues(alpha: 0.03),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -192,7 +191,7 @@ class TermsAndConditionsScreen extends GetView<SettingsController> {
           _contactRow(
             Icons.language,
             'Website',
-            contact!.website,
+            contact.website,
             () => _launchUrl(contact.website),
           ),
           const SizedBox(height: 16),

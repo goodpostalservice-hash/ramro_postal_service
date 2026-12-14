@@ -5,9 +5,10 @@ class UpdateOrderResponse {
   const UpdateOrderResponse({required this.success, required this.message});
 
   factory UpdateOrderResponse.fromJson(Map<String, dynamic> json) {
+    final rawSuccess = json['success'];
     return UpdateOrderResponse(
-      success: json['success'] as bool,
-      message: json['message'] as String,
+      success: rawSuccess == true || rawSuccess == 1 || rawSuccess == '1',
+      message: json['message']?.toString() ?? 'Order status updated',
     );
   }
 

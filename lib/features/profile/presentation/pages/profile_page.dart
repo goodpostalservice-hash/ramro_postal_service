@@ -1,10 +1,18 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
+import 'package:ramro_postal_service/core/storage/storage_util.dart';
 import 'package:ramro_postal_service/features/profile/data/models/update_profile_request.dart';
 import 'package:ramro_postal_service/features/search/presentation/bindings/search_binding.dart';
 
+import '../../../../core/widgets/data_freshness_notice.dart';
+import '../../../../core/widgets/error_state.dart';
+import '../../../../core/widgets/loading_state.dart';
 import '../../../../core/widgets/outline_small_button.dart';
+import '../../../../core/utils/app_url.dart';
 import '../../../search/data/models/search_response.dart';
 import '../../../search/presentation/pages/google_search_screen.dart';
 import '../controllers/profile_controller.dart';
@@ -48,11 +56,19 @@ class ProfileScreen extends GetView<ProfileController> {
           style: TextStyle(color: appTheme.black, fontWeight: FontWeight.w600),
         ),
       ),
-      body: Obx(
-        () => controller.isLoading.value
-            ? const Center(child: CircularProgressIndicator())
-            : _Body(controller: controller),
-      ),
+      body: Obx(() {
+        final snapshot = controller.profileSnapshot.value;
+        final error = controller.profileError.value;
+        if (snapshot == null && error != null) {
+          return ErrorState(
+            title: 'Could not load your profile',
+            message: error,
+            onRetry: controller.getprofile,
+          );
+        }
+        if (snapshot == null) return const LoadingState();
+        return _Body(controller: controller);
+      }),
       bottomNavigationBar: Obx(() {
         if (!_isEditing) return const SizedBox.shrink();
         return _BottomActions(
@@ -65,6 +81,7 @@ class ProfileScreen extends GetView<ProfileController> {
               email: controller.emailController.text,
               address: controller.addressController.text,
               phone: controller.phoneController.text,
+              imagePath: controller.selectedImagePath.value,
             );
             controller.updateProfile(updateReq);
           },
@@ -79,11 +96,12 @@ class _Body extends StatelessWidget {
   final ProfileController controller;
 
   bool get _isEditing => !controller.isButtonVisible.value;
+  bool get _isDriver => SStorageUtil.getUserRole() == 'driver';
+  bool get _areProfileFieldsReadOnly => controller.isButtonVisible.value;
+  bool get _isAddressReadOnly => _areProfileFieldsReadOnly || _isDriver;
 
   @override
   Widget build(BuildContext context) {
-    final w = MediaQuery.of(context).size.width;
-
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: AppSpacing.only(
@@ -95,6 +113,17 @@ class _Body extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Obx(() {
+            final snapshot = controller.profileSnapshot.value;
+            if (snapshot?.isStale != true) return const SizedBox.shrink();
+            return Padding(
+              padding: AppSpacing.only(bottom: AppSpacing.md),
+              child: DataFreshnessNotice(
+                snapshot: snapshot,
+                onRetry: controller.getprofile,
+              ),
+            );
+          }),
           Obx(
             () => Align(
               alignment: Alignment.center,
@@ -102,24 +131,19 @@ class _Body extends StatelessWidget {
                 firstName: controller.resultList.subject.value?.firstName ?? '',
                 lastName: controller.resultList.subject.value?.lastName ?? '',
                 email: controller.resultList.subject.value?.email ?? '',
+                imageUrl: controller.resultList.subject.value?.image ?? '',
+                selectedImagePath: controller.selectedImagePath.value,
                 showEditButton: controller.isButtonVisible.value,
+                canEdit: controller.canEditProfile,
                 onEditTap: controller.handleClick,
+                onImageTap: () => _showImageSourceSheet(context, controller),
               ),
             ),
           ),
 
           AppSpacing.gapLg,
 
-          // ===== Full name section =====
           _FieldLabel('Enter full name'),
-          // Text(
-          //   'Enter full name',
-          //   style: TextStyle(
-          //     color: AppColors.blackBold,
-          //     fontSize: 14,
-          //     fontWeight: FontWeight.w600,
-          //   ),
-          // ),
           AppSpacing.gapXs,
           Column(
             children: [
@@ -129,9 +153,7 @@ class _Body extends StatelessWidget {
                   hint: 'First name',
                   onChanged: (_) {},
                   validator: null,
-                  isReadOnly: controller.isButtonVisible.value == false
-                      ? false
-                      : true,
+                  isReadOnly: _areProfileFieldsReadOnly,
                 ),
               ),
               Obx(
@@ -140,9 +162,7 @@ class _Body extends StatelessWidget {
                   hint: 'Last name',
                   onChanged: (_) {},
                   validator: null,
-                  isReadOnly: controller.isButtonVisible.value == false
-                      ? false
-                      : true,
+                  isReadOnly: _areProfileFieldsReadOnly,
                 ),
               ),
             ],
@@ -154,9 +174,7 @@ class _Body extends StatelessWidget {
             () => CustomTextFormField(
               controller: controller.emailController,
               hint: 'Enter email address',
-              isReadOnly: controller.isButtonVisible.value == false
-                  ? false
-                  : true,
+              isReadOnly: _areProfileFieldsReadOnly,
             ),
           ),
 
@@ -166,9 +184,7 @@ class _Body extends StatelessWidget {
             () => CustomTextFormField(
               controller: controller.phoneController,
               hint: 'Phone number',
-              isReadOnly: controller.isButtonVisible.value == false
-                  ? false
-                  : true,
+              isReadOnly: _areProfileFieldsReadOnly,
             ),
           ),
 
@@ -178,29 +194,98 @@ class _Body extends StatelessWidget {
             () => _TapToPickField(
               controller: controller.addressController,
               hint: 'Enter your address',
-              isReadOnly: controller.isButtonVisible.value == false
-                  ? false
-                  : true,
-              onTap: controller.isButtonVisible.value == false
+              isReadOnly: _isAddressReadOnly,
+              onTap: !_isAddressReadOnly
                   ? () async {
                       final result = await Get.to(
                         () => const GoogleSearchScreen(pickAddress: true),
                         binding: SearchBinding(),
                       );
                       if (result != null && result is SearchAddress) {
+                        controller.selectedAddress = result;
                         controller.addressController.text =
                             result.fullAddressDetail ??
                             result.locationName ??
                             '';
                       }
                     }
-                  : () {},
+                  : null,
             ),
           ),
 
-          // bottom spacer so content isn't hidden behind buttons
           SizedBox(height: _isEditing ? AppSizes.logoLg : AppSpacing.lg),
         ],
+      ),
+    );
+  }
+
+  void _showImageSourceSheet(
+    BuildContext context,
+    ProfileController controller,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: appTheme.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: AppSpacing.cardInsets,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Update profile photo',
+                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                  color: appTheme.black,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              AppSpacing.gapXs,
+              Text(
+                'Choose a clear photo from your camera or gallery.',
+                style: Theme.of(
+                  sheetContext,
+                ).textTheme.bodySmall?.copyWith(color: appTheme.gray600),
+              ),
+              AppSpacing.gapLg,
+              Row(
+                children: [
+                  Expanded(
+                    child: AppButton(
+                      label: 'Camera',
+                      variant: AppButtonVariant.outlined,
+                      icon: Icon(
+                        Icons.photo_camera_outlined,
+                        color: appTheme.orangeBase,
+                      ),
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        controller.pickProfileImage(ImageSource.camera);
+                      },
+                    ),
+                  ),
+                  AppSpacing.horizontalGapMd,
+                  Expanded(
+                    child: AppButton(
+                      label: 'Gallery',
+                      icon: Icon(
+                        Icons.photo_library_outlined,
+                        color: appTheme.white,
+                      ),
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        controller.pickProfileImage(ImageSource.gallery);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -208,21 +293,30 @@ class _Body extends StatelessWidget {
 
 class _ProfileHeader extends StatelessWidget {
   const _ProfileHeader({
-    required this.firstName, // kept for compatibility (not shown)
-    required this.lastName, // kept for compatibility (not shown)
-    required this.email, // kept for compatibility (not shown)
+    required this.firstName,
+    required this.lastName,
+    required this.email,
+    required this.imageUrl,
+    required this.selectedImagePath,
     required this.showEditButton,
+    required this.canEdit,
     required this.onEditTap,
+    required this.onImageTap,
   });
 
   final String firstName;
   final String lastName;
   final String email;
+  final String imageUrl;
+  final String? selectedImagePath;
   final bool showEditButton;
+  final bool canEdit;
   final VoidCallback onEditTap;
+  final VoidCallback onImageTap;
 
   @override
   Widget build(BuildContext context) {
+    final imageProvider = _imageProvider();
     return Padding(
       padding: AppSpacing.symmetric(
         horizontal: AppSpacing.screenHorizontal,
@@ -231,18 +325,66 @@ class _ProfileHeader extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Avatar (centered)
-          CircleAvatar(
-            radius: AppSpacing.mega + AppSpacing.xxs,
-            backgroundColor: appTheme.gray200,
-            backgroundImage: const NetworkImage(
-              'https://cdn-icons-png.flaticon.com/512/3135/3135715.png',
-            ),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                padding: AppSpacing.all(AppSpacing.xxs),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: appTheme.white,
+                  border: Border.all(color: appTheme.gray200),
+                ),
+                child: CircleAvatar(
+                  radius: AppSpacing.mega + AppSpacing.xxs,
+                  backgroundColor: appTheme.gray100,
+                  backgroundImage: imageProvider,
+                  child: imageProvider == null
+                      ? Icon(
+                          Icons.person_rounded,
+                          size: AppSizes.iconXl,
+                          color: appTheme.gray500,
+                        )
+                      : null,
+                ),
+              ),
+              if (!showEditButton)
+                Positioned(
+                  right: -AppSpacing.xxs,
+                  bottom: AppSpacing.xxs,
+                  child: Material(
+                    color: appTheme.orangeBase,
+                    shape: const CircleBorder(),
+                    elevation: 2,
+                    child: InkWell(
+                      onTap: onImageTap,
+                      customBorder: const CircleBorder(),
+                      child: Padding(
+                        padding: AppSpacing.all(AppSpacing.sm),
+                        child: Icon(
+                          Icons.camera_alt_rounded,
+                          size: AppSizes.iconSm,
+                          color: appTheme.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
+          if (!showEditButton) ...[
+            AppSpacing.gapSm,
+            Text(
+              'Tap the camera to change photo',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: appTheme.gray600),
+            ),
+          ],
           AppSpacing.gapSm,
 
           // Edit chip (centered)
-          if (showEditButton)
+          if (showEditButton && canEdit)
             OutlineSmallButton(
               icon: Icons.edit,
               label: ' Edit profile',
@@ -251,6 +393,14 @@ class _ProfileHeader extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  ImageProvider<Object>? _imageProvider() {
+    final localPath = selectedImagePath?.trim() ?? '';
+    if (localPath.isNotEmpty) return FileImage(File(localPath));
+    final networkUrl = AppUrl.resolveMedia(imageUrl);
+    if (networkUrl.isEmpty) return null;
+    return NetworkImage(networkUrl);
   }
 }
 
@@ -289,7 +439,7 @@ class _TapToPickField extends StatelessWidget {
   final TextEditingController controller;
   final String hint;
   final bool? isReadOnly;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   OutlineInputBorder _border(Color c) => OutlineInputBorder(
     borderRadius: AppRadius.textFieldRadius,

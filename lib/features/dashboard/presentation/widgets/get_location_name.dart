@@ -1,7 +1,12 @@
 import 'package:dio/dio.dart';
 
 Future<String> getGoogleLocationName(double latitude, double longitude) async {
-  var dio = Dio();
+  final dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 12),
+    ),
+  );
   try {
     final uri =
         "https://maps.googleapis.com/maps/api/geocode/json?latlng=$latitude,$longitude&result_type=street_address&location_type=ROOFTOP&key=AIzaSyApJbrw1zZAbrJCz4Zrv4K_pZnjSpETvuA";

@@ -3,18 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/svg.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:ramro_postal_service/core/constants/address_split.dart';
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
 import 'package:ramro_postal_service/features/home/presentation/controllers/home_controller.dart';
-import 'package:ramro_postal_service/routes/app_routes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
 
 import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
 import '../widgets/home_bottom_panel.dart';
+import '../widgets/house_number_notice.dart';
 import '../widgets/home_tutorial.dart';
 import '../widgets/map_type_setting.dart';
 import '../widgets/search_bar.dart';
@@ -27,7 +26,8 @@ class HomeMapScreen extends StatefulWidget {
   State<HomeMapScreen> createState() => _HomeMapScreenState();
 }
 
-class _HomeMapScreenState extends State<HomeMapScreen> {
+class _HomeMapScreenState extends State<HomeMapScreen>
+    with WidgetsBindingObserver {
   final Completer<GoogleMapController> _controller =
       Completer<GoogleMapController>();
   GoogleMapController? _mapController;
@@ -53,6 +53,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _tutorialTimer = Timer(const Duration(milliseconds: 500), _showTutorial);
     });
@@ -60,9 +61,18 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tutorialTimer?.cancel();
+    controller.detachMap(_mapController);
     _mapController?.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(controller.refreshCurrentLocation(recenter: true));
+    }
   }
 
   Future<void> _showTutorial() async {
@@ -245,38 +255,88 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
           child: Stack(
             children: [
               // ── Google Map ──
-              GoogleMap(
-                onMapCreated: (c) {
-                  _controller.complete(c);
-                  _mapController = c;
-                  controller.onMapCreated(c);
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  return Obx(() {
+                    controller.updateHouseMapLayout(
+                      Rect.fromLTRB(
+                        0,
+                        mapPadding.top.clamp(0.0, constraints.maxHeight),
+                        constraints.maxWidth,
+                        (constraints.maxHeight - mapPadding.bottom).clamp(
+                          mapPadding.top.clamp(0.0, constraints.maxHeight),
+                          constraints.maxHeight,
+                        ),
+                      ),
+                      [
+                        Rect.fromLTWH(
+                          constraints.maxWidth - 72,
+                          controlsTop,
+                          72,
+                          60,
+                        ),
+                        Rect.fromLTWH(
+                          constraints.maxWidth - 72,
+                          constraints.maxHeight - controlsBottom - 140,
+                          72,
+                          140,
+                        ),
+                        if (controller.houseNumberIssue != null)
+                          Rect.fromLTWH(
+                            12,
+                            controlsTop,
+                            constraints.maxWidth - 96,
+                            64,
+                          ),
+                      ],
+                    );
+                    return GoogleMap(
+                      onMapCreated: (c) {
+                        if (!_controller.isCompleted) _controller.complete(c);
+                        _mapController = c;
+                        unawaited(controller.onMapCreated(c));
+                      },
+                      initialCameraPosition: CameraPosition(
+                        target: controller.myCurrentLocation.value,
+                        zoom: _defaultZoom,
+                      ),
+                      markers: {
+                        ...controller.locationMarker,
+                        ...controller.houseMarkers,
+                      },
+                      polylines: controller.polylines,
+                      mapType: _selectedMapType,
+                      padding: mapPadding,
+                      myLocationEnabled: true,
+                      onLongPress: (latLng) {
+                        controller.onLongPressMap(latLng, '', '', context);
+                      },
+                      myLocationButtonEnabled: false,
+                      zoomControlsEnabled: false,
+                      mapToolbarEnabled: false,
+                      compassEnabled: false,
+                      minMaxZoomPreference: const MinMaxZoomPreference(
+                        _minZoom,
+                        _maxZoom,
+                      ),
+                      trafficEnabled: true,
+                      onCameraMoveStarted: controller.onCameraMoveStarted,
+                      onCameraMove: controller.onCameraMove,
+                      onCameraIdle: () => controller.onCameraIdle(),
+                    );
+                  });
                 },
-                initialCameraPosition: CameraPosition(
-                  target: controller.myCurrentLocation.value,
-                  zoom: _defaultZoom,
+              ),
+              Positioned(
+                top: controlsTop,
+                left: 12,
+                right: 84,
+                child: Obx(
+                  () => HouseNumberNotice(
+                    message: controller.houseNumberIssue,
+                    onRetry: () => unawaited(controller.retryHouseNumbers()),
+                  ),
                 ),
-                markers: {
-                  ...controller.locationMarker,
-                  ...controller.houseMarkers,
-                },
-                polylines: controller.polylines,
-                mapType: _selectedMapType,
-                padding: mapPadding,
-                myLocationEnabled: true,
-                onLongPress: (latLng) {
-                  controller.onLongPressMap(latLng, '', '', context);
-                },
-                myLocationButtonEnabled: false,
-                zoomControlsEnabled: false,
-                mapToolbarEnabled: false,
-                compassEnabled: false,
-                minMaxZoomPreference: const MinMaxZoomPreference(
-                  _minZoom,
-                  _maxZoom,
-                ),
-                trafficEnabled: true,
-                onCameraMove: controller.onCameraMove,
-                onCameraIdle: () => controller.onCameraIdle(),
               ),
               Positioned(
                 top: 0,
@@ -346,6 +406,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
               // ── Bottom panel (shown when a destination is selected) ──
               if (isDestinationSelected)
                 BottomPanel(
+                  locationController: controller,
                   addressTitle: splitCoordinateString(
                     controller.myDestinationName.value,
                   ),
@@ -417,15 +478,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
   }
 
   Future<void> _animateToMyLocation() async {
-    Position position = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-    );
-    await _mapController?.animateCamera(
-      CameraUpdate.newLatLngZoom(
-        LatLng(position.latitude, position.longitude),
-        19.0,
-      ),
-    );
+    await controller.recenterMap();
   }
 }
 

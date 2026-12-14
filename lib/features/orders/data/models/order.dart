@@ -1,41 +1,49 @@
+int? _asInt(dynamic value) {
+  if (value == null) return null;
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is bool) return value ? 1 : 0;
+  return int.tryParse(value.toString());
+}
+
 class Order {
   int? id;
   String? orderUuid;
   int? driverId;
   int? userId;
-  Null marchentId;
+  String? marchentId;
   String? receiverName;
   String? receiverPhone;
-  Null shippingAddress;
+  String? shippingAddress;
   String? totalAmount;
-  Null additionalNotes;
-  Null orderCategory;
+  String? additionalNotes;
+  String? orderCategory;
   String? payeer;
   String? senderLongitude;
   String? senderLatitude;
   String? senderCoordinates;
-  Null pickupLocation;
+  String? pickupLocation;
   String? receiverLongitude;
   String? receiverLatitude;
   String? receiverCoordinates;
-  Null deliveryLocation;
+  String? deliveryLocation;
   String? paymentMethod;
   String? paymentStatus;
   String? deliveryType;
   String? deliveryScope;
-  Null scheduledPickupTime;
-  Null scheduledDeliveryTime;
+  String? scheduledPickupTime;
+  String? scheduledDeliveryTime;
   String? orderPriority;
   String? fragileHandling;
   String? vechicleType;
   String? trackingNumber;
-  Null couponCode;
+  String? couponCode;
   String? discountAmount;
   String? taxAmount;
   String? deliveryFee;
-  Null orderQrcode;
+  String? orderQrcode;
   String? status;
-  Null remarks;
+  String? remarks;
   String? createdAt;
   String? updatedAt;
   User? user;
@@ -84,46 +92,49 @@ class Order {
   });
 
   Order.fromJson(Map<String, dynamic> json) {
-    id = json['id'];
-    orderUuid = json['order_uuid'];
-    driverId = json['driver_id'];
-    userId = json['user_id'];
-    marchentId = json['marchent_id'];
-    receiverName = json['receiver_name'];
-    receiverPhone = json['receiver_phone'];
-    shippingAddress = json['shipping_address'];
-    totalAmount = json['total_amount'];
-    additionalNotes = json['additional_notes'];
-    orderCategory = json['order_category'];
-    payeer = json['payeer'];
-    senderLongitude = json['sender_longitude'];
-    senderLatitude = json['sender_latitude'];
-    senderCoordinates = json['sender_coordinates'];
-    pickupLocation = json['pickup_location'];
-    receiverLongitude = json['receiver_longitude'];
-    receiverLatitude = json['receiver_latitude'];
-    receiverCoordinates = json['receiver_coordinates'];
-    deliveryLocation = json['delivery_location'];
-    paymentMethod = json['payment_method'];
-    paymentStatus = json['payment_status'];
-    deliveryType = json['delivery_type'];
-    deliveryScope = json['delivery_scope'];
-    scheduledPickupTime = json['scheduled_pickup_time'];
-    scheduledDeliveryTime = json['scheduled_delivery_time'];
-    orderPriority = json['order_priority'];
-    fragileHandling = json['fragile_handling'];
-    vechicleType = json['vechicle_type'];
-    trackingNumber = json['tracking_number'];
-    couponCode = json['coupon_code'];
-    discountAmount = json['discount_amount'];
-    taxAmount = json['tax_amount'];
-    deliveryFee = json['delivery_fee'];
-    orderQrcode = json['order_qrcode'];
-    status = json['status'];
-    remarks = json['remarks'];
-    createdAt = json['created_at'];
-    updatedAt = json['updated_at'];
-    user = json['user'] != null ? User.fromJson(json['user']) : null;
+    id = _asInt(json['id']);
+    orderUuid = json['order_uuid']?.toString();
+    driverId = _asInt(json['driver_id']);
+    userId = _asInt(json['user_id']);
+    marchentId = json['marchent_id']?.toString();
+    receiverName = json['receiver_name']?.toString();
+    receiverPhone = json['receiver_phone']?.toString();
+    shippingAddress = json['shipping_address']?.toString();
+    totalAmount = json['total_amount']?.toString();
+    additionalNotes = json['additional_notes']?.toString();
+    orderCategory = json['order_category']?.toString();
+    payeer = json['payeer']?.toString();
+    senderLongitude = json['sender_longitude']?.toString();
+    senderLatitude = json['sender_latitude']?.toString();
+    senderCoordinates = json['sender_coordinates']?.toString();
+    pickupLocation = json['pickup_location']?.toString();
+    receiverLongitude = json['receiver_longitude']?.toString();
+    receiverLatitude = json['receiver_latitude']?.toString();
+    receiverCoordinates = json['receiver_coordinates']?.toString();
+    deliveryLocation = json['delivery_location']?.toString();
+    paymentMethod = json['payment_method']?.toString();
+    paymentStatus = json['payment_status']?.toString();
+    deliveryType = json['delivery_type']?.toString();
+    deliveryScope = json['delivery_scope']?.toString();
+    scheduledPickupTime = json['scheduled_pickup_time']?.toString();
+    scheduledDeliveryTime = json['scheduled_delivery_time']?.toString();
+    orderPriority = json['order_priority']?.toString();
+    fragileHandling = json['fragile_handling']?.toString();
+    vechicleType = json['vechicle_type']?.toString();
+    trackingNumber = json['tracking_number']?.toString();
+    couponCode = json['coupon_code']?.toString();
+    discountAmount = json['discount_amount']?.toString();
+    taxAmount = json['tax_amount']?.toString();
+    deliveryFee = json['delivery_fee']?.toString();
+    orderQrcode = json['order_qrcode']?.toString();
+    status = json['status']?.toString();
+    remarks = json['remarks']?.toString();
+    createdAt = json['created_at']?.toString();
+    updatedAt = json['updated_at']?.toString();
+    final rawUser = json['user'];
+    user = rawUser is Map
+        ? User.fromJson(Map<String, dynamic>.from(rawUser))
+        : null;
   }
 
   Map<String, dynamic> toJson() {
@@ -178,10 +189,10 @@ class User {
   int? id;
   String? uuid;
   String? firstName;
-  Null lastName;
-  Null image;
-  Null email;
-  Null emailVerifiedAt;
+  String? lastName;
+  String? image;
+  String? email;
+  String? emailVerifiedAt;
   String? countryCode;
   String? phone;
   int? isPhoneVerified;
@@ -228,30 +239,32 @@ class User {
   });
 
   User.fromJson(Map<String, dynamic> json) {
-    id = json['id'];
-    uuid = json['uuid'];
-    firstName = json['first_name'];
-    lastName = json['last_name'];
-    image = json['image'];
-    email = json['email'];
-    emailVerifiedAt = json['email_verified_at'];
-    countryCode = json['country_code'];
-    phone = json['phone'];
-    isPhoneVerified = json['isPhoneVerified'];
-    currentLatitude = json['current_latitude'];
-    currentLongitude = json['current_longitude'];
-    currentCoordinates = json['current_coordinates'];
-    lastCoordinates = json['last_coordinates'];
-    lastLatitude = json['last_latitude'];
-    lastLongitude = json['last_longitude'];
-    ipAddress = json['ip_address'];
-    lastLoginIp = json['last_login_ip'];
-    lastLoginAt = json['last_login_at'];
-    userType = json['user_type'];
-    isOnline = json['is_online'];
-    status = json['status'];
-    createdAt = json['created_at'];
-    updatedAt = json['updated_at'];
+    id = _asInt(json['id']);
+    uuid = json['uuid']?.toString();
+    firstName = json['first_name']?.toString();
+    lastName = json['last_name']?.toString();
+    image = json['image']?.toString();
+    email = json['email']?.toString();
+    emailVerifiedAt = json['email_verified_at']?.toString();
+    countryCode = json['country_code']?.toString();
+    phone = json['phone']?.toString();
+    isPhoneVerified = _asInt(
+      json['isPhoneVerified'] ?? json['is_phone_verified'],
+    );
+    currentLatitude = json['current_latitude']?.toString();
+    currentLongitude = json['current_longitude']?.toString();
+    currentCoordinates = json['current_coordinates']?.toString();
+    lastCoordinates = json['last_coordinates']?.toString();
+    lastLatitude = json['last_latitude']?.toString();
+    lastLongitude = json['last_longitude']?.toString();
+    ipAddress = json['ip_address']?.toString();
+    lastLoginIp = json['last_login_ip']?.toString();
+    lastLoginAt = json['last_login_at']?.toString();
+    userType = json['user_type']?.toString();
+    isOnline = _asInt(json['is_online']);
+    status = json['status']?.toString();
+    createdAt = json['created_at']?.toString();
+    updatedAt = json['updated_at']?.toString();
   }
 
   Map<String, dynamic> toJson() {

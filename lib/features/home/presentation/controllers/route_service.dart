@@ -5,6 +5,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
 
 import '../../../../core/services/get_polylines.dart';
+import 'route_marker_factory.dart';
 
 class RouteService {
   RouteService({String? apiKey})
@@ -12,6 +13,38 @@ class RouteService {
 
   final RoutePolylineHelper _helper;
   GoogleMapController? mapController;
+
+  Future<void> setEndpointMarkers({
+    required LatLng origin,
+    required LatLng destination,
+    required Set<Marker> locationMarkers,
+  }) async {
+    final icons = await Future.wait([
+      RouteMarkerFactory.originIcon,
+      RouteMarkerFactory.destinationIcon,
+    ]);
+
+    locationMarkers
+      ..clear()
+      ..add(
+        Marker(
+          markerId: const MarkerId('start'),
+          position: origin,
+          icon: icons[0],
+          anchor: const Offset(.5, .5),
+          zIndexInt: 2,
+        ),
+      )
+      ..add(
+        Marker(
+          markerId: const MarkerId('end'),
+          position: destination,
+          icon: icons[1],
+          anchor: const Offset(.5, .5),
+          zIndexInt: 2,
+        ),
+      );
+  }
 
   Future<void> drawRoute({
     required LatLng origin,
@@ -34,13 +67,16 @@ class RouteService {
         ..clear()
         ..addAll(result.polylines);
 
-      locationMarkers
-        ..clear()
-        ..add(Marker(markerId: const MarkerId('start'), position: origin))
-        ..add(Marker(markerId: const MarkerId('end'), position: destination));
+      await setEndpointMarkers(
+        origin: origin,
+        destination: destination,
+        locationMarkers: locationMarkers,
+      );
 
       // await _helper.fitToBounds(mapController, result.bounds, padding: 25);
-      final size = MediaQuery.of(Get.context!).size;
+      final context = Get.context;
+      if (context == null || !context.mounted) return;
+      final size = MediaQuery.sizeOf(context);
 
       _helper.fitRouteVertically(
         controller: mapController,

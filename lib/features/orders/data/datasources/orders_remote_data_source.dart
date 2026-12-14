@@ -1,4 +1,5 @@
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
+import 'package:ramro_postal_service/core/exceptions/api_exceptions.dart';
 import 'package:ramro_postal_service/core/storage/storage_util.dart';
 
 import '../../../../core/network/api_client.dart';
@@ -11,9 +12,9 @@ import '../models/accept_order_request.dart';
 import '../models/accept_order_response.dart';
 
 abstract class OrdersRemoteDataSource {
-  Future<AvailableOrderResponse> getAvailableOrders();
+  Future<List<AvailableOrderResponse>> getAvailableOrders();
   Future<OrderHistoryResponse> getOrderHistory();
-  Future<OrderDetailsResponse> getOrderDetails();
+  Future<OrderDetailsResponse> getOrderDetails(int orderId);
   Future<UpdateOrderResponse> updateOrderStatus(UpdateOrderRequest request);
   Future<AcceptOrderResponse> acceptOrder(AcceptOrderRequest request);
 }
@@ -22,32 +23,44 @@ class OrdersRemoteDataSourceImpl implements OrdersRemoteDataSource {
   final ApiClient apiClient;
   const OrdersRemoteDataSourceImpl({required this.apiClient});
   @override
-  Future<AvailableOrderResponse> getAvailableOrders() async {
+  Future<List<AvailableOrderResponse>> getAvailableOrders() async {
     final response = await apiClient.get(
       ApiConstant.availableOrder,
       needToken: true,
     );
 
-    return AvailableOrderResponse.fromJson(response.data);
+    return AvailableOrderResponse.listFromResponse(response.data);
   }
 
   @override
   Future<OrderHistoryResponse> getOrderHistory() async {
+    final role = SStorageUtil.getUserRole();
+    if (role != 'user' && role != 'driver') {
+      throw const UnauthorizedException('User session is unavailable.');
+    }
     final response = await apiClient.get(
-      SStorageUtil.getUserData()!.userType == 'user'
+      role == 'user'
           ? ApiConstant.orderHistory
           : ApiConstant.driverOrderHistory,
       needToken: true,
+      checkConnectivity: true,
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 12),
+      maxRetries: 1,
     );
 
-    return OrderHistoryResponse.fromJson(response.data);
+    return OrderHistoryResponse.fromResponse(response.data);
   }
 
   @override
-  Future<OrderDetailsResponse> getOrderDetails() async {
+  Future<OrderDetailsResponse> getOrderDetails(int orderId) async {
     final response = await apiClient.get(
-      ApiConstant.orderDetail(1),
+      ApiConstant.orderDetail(orderId),
       needToken: true,
+      checkConnectivity: true,
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 12),
+      maxRetries: 1,
     );
 
     return OrderDetailsResponse.fromJson(response.data);

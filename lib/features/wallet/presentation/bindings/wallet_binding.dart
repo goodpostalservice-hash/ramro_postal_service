@@ -11,12 +11,9 @@ class WalletBinding extends Bindings {
   @override
   void dependencies() {
     Get.lazyPut<WalletRemoteDataSource>(
-      () => WalletRemoteDataSourceImpl(
-        apiClient: Get.find<ApiClient>(),
-      ),
+      () => WalletRemoteDataSourceImpl(apiClient: Get.find<ApiClient>()),
       fenix: true,
     );
-
     Get.lazyPut<WalletRepository>(
       () => WalletRepositoryImpl(
         remoteDataSource: Get.find<WalletRemoteDataSource>(),
@@ -26,9 +23,7 @@ class WalletBinding extends Bindings {
 
     // USECASE_INJECTIONS_START
     Get.lazyPut<GetWalletUseCase>(
-      () => GetWalletUseCase(
-        Get.find<WalletRepository>(),
-      ),
+      () => GetWalletUseCase(Get.find<WalletRepository>()),
       fenix: true,
     );
 

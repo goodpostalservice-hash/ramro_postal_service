@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -6,33 +7,59 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:logarte/logarte.dart';
 import '../constants/logarte_util.dart';
+import '../models/api_response_metadata.dart';
 import '../storage/token_provider.dart';
 import '../exceptions/api_exceptions.dart';
+import 'network_health_observer.dart';
 
 class ApiClient {
   static const _needTokenKey = 'needToken';
-  static const _defaultTimeout = Duration(seconds: 30);
+  static const _connectTimeoutKey = 'connectTimeout';
+  static const _requestStartedAtKey = 'requestStartedAt';
+  static const _defaultConnectTimeout = Duration(seconds: 10);
+  static const _defaultSendTimeout = Duration(seconds: 25);
+  static const _defaultReceiveTimeout = Duration(seconds: 25);
+  static const _maximumAutomaticRetries = 2;
+  static const _defaultRetryDelay = Duration(milliseconds: 400);
+  static const _maxLogLength = 6000;
+  static const _redactedValue = '<redacted>';
+  static const _sensitiveKeys = {
+    'authorization',
+    'token',
+    'access_token',
+    'refresh_token',
+    'password',
+    'password_confirmation',
+    'otp',
+    'pin',
+    'secret',
+    'api_key',
+    'apikey',
+  };
 
   final Dio _dio;
   final TokenProvider tokenProvider;
   final Connectivity _connectivity;
+  final NetworkHealthObserver? _networkHealthObserver;
 
   ApiClient({
     required this.tokenProvider,
     Dio? dio,
     Connectivity? connectivity,
+    NetworkHealthObserver? networkHealthObserver,
     String? baseUrl,
   }) : _dio = dio ?? Dio(_baseOptions(baseUrl ?? dotenv.get('BASE_URL'))),
-       _connectivity = connectivity ?? Connectivity() {
+       _connectivity = connectivity ?? Connectivity(),
+       _networkHealthObserver = networkHealthObserver {
     _addInterceptors();
   }
 
   static BaseOptions _baseOptions(String baseUrl) {
     return BaseOptions(
       baseUrl: baseUrl,
-      connectTimeout: _defaultTimeout,
-      receiveTimeout: _defaultTimeout,
-      sendTimeout: _defaultTimeout,
+      connectTimeout: _defaultConnectTimeout,
+      receiveTimeout: _defaultReceiveTimeout,
+      sendTimeout: _defaultSendTimeout,
       responseType: ResponseType.json,
       contentType: Headers.jsonContentType,
       headers: const {
@@ -47,6 +74,11 @@ class ApiClient {
     _dio.interceptors.add(
       QueuedInterceptorsWrapper(
         onRequest: (options, handler) async {
+          final connectTimeout = options.extra[_connectTimeoutKey];
+          if (connectTimeout is Duration) {
+            options.connectTimeout = connectTimeout;
+          }
+
           if (options.extra[_needTokenKey] != true) {
             return handler.next(options);
           }
@@ -77,22 +109,31 @@ class ApiClient {
       _dio.interceptors.add(
         InterceptorsWrapper(
           onRequest: (options, handler) {
-            debugPrint('[API] ${options.method} ${_endpointOf(options.uri)}');
+            options.extra[_requestStartedAtKey] =
+                DateTime.now().microsecondsSinceEpoch;
+            _logApi(
+              'REQUEST ${options.method} ${_endpointOf(options.uri)}',
+              query: options.queryParameters,
+              headers: options.headers,
+              body: options.data,
+            );
             handler.next(options);
           },
           onResponse: (response, handler) {
             final request = response.requestOptions;
-            debugPrint(
-              '[API] ${response.statusCode} ${request.method} '
-              '${_endpointOf(request.uri)}',
+            _logApi(
+              'RESPONSE ${response.statusCode} ${request.method} '
+              '${_endpointOf(request.uri)}${_elapsedSuffix(request)}',
+              body: response.data,
             );
             handler.next(response);
           },
           onError: (error, handler) {
             final request = error.requestOptions;
-            debugPrint(
-              '[API] ERROR ${error.response?.statusCode ?? '-'} '
-              '${request.method} ${_endpointOf(request.uri)}',
+            _logApi(
+              'ERROR ${error.response?.statusCode ?? '-'} ${request.method} '
+              '${_endpointOf(request.uri)}${_elapsedSuffix(request)}',
+              body: error.response?.data ?? error.message,
             );
             handler.next(error);
           },
@@ -111,6 +152,91 @@ class ApiClient {
     return uri.path.isEmpty ? '/' : uri.path;
   }
 
+  String _elapsedSuffix(RequestOptions request) {
+    final startedAt = request.extra[_requestStartedAtKey];
+    if (startedAt is! int) return '';
+
+    final elapsedMicroseconds =
+        DateTime.now().microsecondsSinceEpoch - startedAt;
+    return ' (${(elapsedMicroseconds / 1000).round()} ms)';
+  }
+
+  void _logApi(
+    String title, {
+    Map<String, dynamic>? query,
+    Map<String, dynamic>? headers,
+    dynamic body,
+  }) {
+    final lines = <String>['[API] $title'];
+    if (query?.isNotEmpty == true) {
+      lines.add('Query: ${_encodeForLog(query)}');
+    }
+    if (headers?.isNotEmpty == true) {
+      lines.add('Headers: ${_encodeForLog(headers)}');
+    }
+    if (body != null) {
+      lines.add('Body: ${_encodeForLog(body)}');
+    }
+
+    final message = lines.join('\n');
+    final safeMessage = message.length <= _maxLogLength
+        ? message
+        : '${message.substring(0, _maxLogLength)}\n<log truncated>';
+    debugPrint(safeMessage, wrapWidth: 1024);
+  }
+
+  String _encodeForLog(dynamic value) {
+    try {
+      return jsonEncode(_sanitizeForLog(value));
+    } catch (_) {
+      return _sanitizeForLog(value).toString();
+    }
+  }
+
+  dynamic _sanitizeForLog(dynamic value, [String? key]) {
+    if (key != null && _isSensitiveKey(key)) return _redactedValue;
+
+    if (value is FormData) {
+      return {
+        'fields': {
+          for (final field in value.fields)
+            field.key: _sanitizeForLog(field.value, field.key),
+        },
+        'files': [
+          for (final file in value.files)
+            {
+              'field': file.key,
+              'filename': file.value.filename ?? '<file>',
+              'content_type': file.value.contentType?.mimeType,
+              'bytes': file.value.length,
+            },
+        ],
+      };
+    }
+    if (value is Map) {
+      return {
+        for (final entry in value.entries)
+          entry.key.toString(): _sanitizeForLog(
+            entry.value,
+            entry.key.toString(),
+          ),
+      };
+    }
+    if (value is List<int>) return '<binary ${value.length} bytes>';
+    if (value is Iterable) {
+      return value.map((item) => _sanitizeForLog(item)).toList();
+    }
+    return value;
+  }
+
+  bool _isSensitiveKey(String key) {
+    final normalized = key.toLowerCase().replaceAll('-', '_');
+    return _sensitiveKeys.any(
+      (sensitiveKey) =>
+          normalized == sensitiveKey || normalized.endsWith('_$sensitiveKey'),
+    );
+  }
+
   Future<Response<T>> get<T>(
     String endpoint, {
     Map<String, dynamic>? queryParameters,
@@ -118,16 +244,29 @@ class ApiClient {
     CancelToken? cancelToken,
     bool checkConnectivity = false,
     List<int> validStatusCodes = const [],
+    Duration? connectTimeout,
+    Duration? sendTimeout,
+    Duration? receiveTimeout,
+    int maxRetries = 0,
+    Duration retryDelay = _defaultRetryDelay,
   }) {
     return _safeRequest<T>(
       () => _dio.get<T>(
         endpoint,
         queryParameters: queryParameters,
         cancelToken: cancelToken,
-        options: _options(needToken: needToken),
+        options: _options(
+          needToken: needToken,
+          connectTimeout: connectTimeout,
+          sendTimeout: sendTimeout,
+          receiveTimeout: receiveTimeout,
+        ),
       ),
       checkConnectivity: checkConnectivity,
       validStatusCodes: validStatusCodes,
+      cancelToken: cancelToken,
+      maxRetries: maxRetries,
+      retryDelay: retryDelay,
     );
   }
 
@@ -139,6 +278,9 @@ class ApiClient {
     CancelToken? cancelToken,
     bool checkConnectivity = false,
     List<int> validStatusCodes = const [],
+    Duration? connectTimeout,
+    Duration? sendTimeout,
+    Duration? receiveTimeout,
   }) {
     return _safeRequest<T>(
       () => _dio.post<T>(
@@ -146,10 +288,16 @@ class ApiClient {
         data: data,
         queryParameters: queryParameters,
         cancelToken: cancelToken,
-        options: _options(needToken: needToken),
+        options: _options(
+          needToken: needToken,
+          connectTimeout: connectTimeout,
+          sendTimeout: sendTimeout,
+          receiveTimeout: receiveTimeout,
+        ),
       ),
       checkConnectivity: checkConnectivity,
       validStatusCodes: validStatusCodes,
+      cancelToken: cancelToken,
     );
   }
 
@@ -161,6 +309,9 @@ class ApiClient {
     CancelToken? cancelToken,
     bool checkConnectivity = false,
     List<int> validStatusCodes = const [],
+    Duration? connectTimeout,
+    Duration? sendTimeout,
+    Duration? receiveTimeout,
   }) {
     return _safeRequest<T>(
       () => _dio.put<T>(
@@ -168,10 +319,16 @@ class ApiClient {
         data: data,
         queryParameters: queryParameters,
         cancelToken: cancelToken,
-        options: _options(needToken: needToken),
+        options: _options(
+          needToken: needToken,
+          connectTimeout: connectTimeout,
+          sendTimeout: sendTimeout,
+          receiveTimeout: receiveTimeout,
+        ),
       ),
       checkConnectivity: checkConnectivity,
       validStatusCodes: validStatusCodes,
+      cancelToken: cancelToken,
     );
   }
 
@@ -183,6 +340,9 @@ class ApiClient {
     CancelToken? cancelToken,
     bool checkConnectivity = false,
     List<int> validStatusCodes = const [],
+    Duration? connectTimeout,
+    Duration? sendTimeout,
+    Duration? receiveTimeout,
   }) {
     return _safeRequest<T>(
       () => _dio.patch<T>(
@@ -190,10 +350,16 @@ class ApiClient {
         data: data,
         queryParameters: queryParameters,
         cancelToken: cancelToken,
-        options: _options(needToken: needToken),
+        options: _options(
+          needToken: needToken,
+          connectTimeout: connectTimeout,
+          sendTimeout: sendTimeout,
+          receiveTimeout: receiveTimeout,
+        ),
       ),
       checkConnectivity: checkConnectivity,
       validStatusCodes: validStatusCodes,
+      cancelToken: cancelToken,
     );
   }
 
@@ -205,6 +371,9 @@ class ApiClient {
     CancelToken? cancelToken,
     bool checkConnectivity = false,
     List<int> validStatusCodes = const [],
+    Duration? connectTimeout,
+    Duration? sendTimeout,
+    Duration? receiveTimeout,
   }) {
     return _safeRequest<T>(
       () => _dio.delete<T>(
@@ -212,22 +381,31 @@ class ApiClient {
         data: data,
         queryParameters: queryParameters,
         cancelToken: cancelToken,
-        options: _options(needToken: needToken),
+        options: _options(
+          needToken: needToken,
+          connectTimeout: connectTimeout,
+          sendTimeout: sendTimeout,
+          receiveTimeout: receiveTimeout,
+        ),
       ),
       checkConnectivity: checkConnectivity,
       validStatusCodes: validStatusCodes,
+      cancelToken: cancelToken,
     );
   }
 
   Future<Response<T>> upload<T>(
     String endpoint, {
     required Map<String, dynamic> fields,
-    required Map<String, String> files,
+    required Map<String, MultipartFile> files,
     bool needToken = true,
     ProgressCallback? onSendProgress,
     CancelToken? cancelToken,
     bool checkConnectivity = false,
     List<int> validStatusCodes = const [],
+    Duration? connectTimeout,
+    Duration? sendTimeout,
+    Duration? receiveTimeout,
   }) async {
     final formData = FormData();
 
@@ -238,15 +416,13 @@ class ApiClient {
     });
 
     for (final file in files.entries) {
-      try {
-        formData.files.add(
-          MapEntry(file.key, await MultipartFile.fromFile(file.value)),
-        );
-      } on FileSystemException catch (e) {
-        throw ApiException('File not found or cannot be read: ${e.path}');
-      } catch (_) {
-        throw ApiException('Failed to attach file: ${file.key}');
+      if (file.value.length <= 0) {
+        throw ApiException('The selected file is empty: ${file.key}');
       }
+      if (file.key == 'image' && file.value.contentType?.type != 'image') {
+        throw ApiException('Please select a supported image file.');
+      }
+      formData.files.add(MapEntry(file.key, file.value));
     }
 
     return _safeRequest<T>(
@@ -258,77 +434,238 @@ class ApiClient {
         options: _options(
           needToken: needToken,
           contentType: Headers.multipartFormDataContentType,
+          connectTimeout: connectTimeout,
+          sendTimeout: sendTimeout,
+          receiveTimeout: receiveTimeout,
         ),
       ),
       checkConnectivity: checkConnectivity,
       validStatusCodes: validStatusCodes,
+      cancelToken: cancelToken,
     );
   }
 
-  Options _options({required bool needToken, String? contentType}) {
-    return Options(contentType: contentType, extra: {_needTokenKey: needToken});
+  Options _options({
+    required bool needToken,
+    String? contentType,
+    Duration? connectTimeout,
+    Duration? sendTimeout,
+    Duration? receiveTimeout,
+  }) {
+    return Options(
+      contentType: contentType,
+      sendTimeout: sendTimeout,
+      receiveTimeout: receiveTimeout,
+      extra: {
+        _needTokenKey: needToken,
+        if (connectTimeout != null) _connectTimeoutKey: connectTimeout,
+      },
+    );
   }
 
   Future<Response<T>> _safeRequest<T>(
     Future<Response<T>> Function() request, {
     bool checkConnectivity = false,
     List<int> validStatusCodes = const [],
+    CancelToken? cancelToken,
+    int maxRetries = 0,
+    Duration retryDelay = Duration.zero,
   }) async {
+    final requestStopwatch = Stopwatch()..start();
+    _throwIfCancelled(cancelToken);
+
     if (checkConnectivity) {
-      final hasInternet = await _hasInternetConnection();
-      if (!hasInternet) {
-        throw const NoInternetException('No internet connection');
+      final hasNetworkInterface = await _hasAvailableNetworkInterface();
+      if (!hasNetworkInterface) {
+        const error = NoInternetException('No internet connection');
+        _networkHealthObserver?.onRequestFailed(error);
+        throw error;
       }
     }
 
-    try {
-      final response = await request();
+    final allowedRetries = maxRetries.clamp(0, _maximumAutomaticRetries);
+    var completedRetries = 0;
 
-      final statusCode = response.statusCode ?? 0;
+    while (true) {
+      try {
+        _throwIfCancelled(cancelToken);
+        final response = await request();
+        final statusCode = response.statusCode ?? 0;
 
-      if ((statusCode >= 200 && statusCode < 300) ||
-          validStatusCodes.contains(statusCode)) {
-        return response;
+        if ((statusCode >= 200 && statusCode < 300) ||
+            validStatusCodes.contains(statusCode)) {
+          _networkHealthObserver?.onRequestSucceeded(requestStopwatch.elapsed);
+          return response;
+        }
+
+        if (_isRetryableStatus(statusCode) &&
+            completedRetries < allowedRetries) {
+          await _waitBeforeRetry(retryDelay, completedRetries, cancelToken);
+          completedRetries++;
+          continue;
+        }
+
+        final error = _handleBadResponse(response);
+        throw error;
+      } on DioException catch (error) {
+        if (_isRetryableDioError(error) &&
+            completedRetries < allowedRetries &&
+            cancelToken?.isCancelled != true) {
+          await _waitBeforeRetry(retryDelay, completedRetries, cancelToken);
+          completedRetries++;
+          continue;
+        }
+        final mappedError = _handleDioException(error);
+        _networkHealthObserver?.onRequestFailed(mappedError);
+        throw mappedError;
+      } on ApiException catch (error) {
+        if (error is! RequestCancelledException) {
+          _networkHealthObserver?.onRequestFailed(error);
+        }
+        rethrow;
+      } catch (error) {
+        final mappedError = ApiException('Something went wrong: $error');
+        _networkHealthObserver?.onRequestFailed(mappedError);
+        throw mappedError;
       }
-
-      throw _handleBadResponse(response);
-    } on DioException catch (error) {
-      throw _handleDioException(error);
-    } on ApiException {
-      rethrow;
-    } catch (error) {
-      throw ApiException('Something went wrong: $error');
     }
   }
 
-  Future<bool> _hasInternetConnection() async {
-    final results = await _connectivity.checkConnectivity();
+  void _throwIfCancelled(CancelToken? cancelToken) {
+    if (cancelToken?.isCancelled == true) {
+      throw const RequestCancelledException('Request cancelled');
+    }
+  }
 
-    return results.any((result) => result != ConnectivityResult.none);
+  bool _isRetryableStatus(int statusCode) {
+    return statusCode == 502 || statusCode == 503 || statusCode == 504;
+  }
+
+  bool _isRetryableDioError(DioException error) {
+    switch (error.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+      case DioExceptionType.connectionError:
+        return true;
+      case DioExceptionType.badResponse:
+        return _isRetryableStatus(error.response?.statusCode ?? 0);
+      case DioExceptionType.unknown:
+        return error.error is SocketException;
+      case DioExceptionType.cancel:
+      case DioExceptionType.badCertificate:
+        return false;
+    }
+  }
+
+  Future<void> _waitBeforeRetry(
+    Duration baseDelay,
+    int completedRetries,
+    CancelToken? cancelToken,
+  ) async {
+    _throwIfCancelled(cancelToken);
+
+    final safeBaseDelay = baseDelay.isNegative ? Duration.zero : baseDelay;
+    final delay = safeBaseDelay * (1 << completedRetries);
+    if (delay == Duration.zero) return;
+
+    if (cancelToken == null) {
+      await Future<void>.delayed(delay);
+      return;
+    }
+
+    await Future.any<void>([
+      Future<void>.delayed(delay),
+      cancelToken.whenCancel.then<void>((_) {}),
+    ]);
+    _throwIfCancelled(cancelToken);
+  }
+
+  Future<bool> _hasAvailableNetworkInterface() async {
+    try {
+      final results = await _connectivity.checkConnectivity();
+
+      // An interface is only a useful early signal. A Wi-Fi/mobile connection
+      // does not prove that the internet or API is reachable, so the request is
+      // always attempted when an interface exists.
+      return results.any((result) => result != ConnectivityResult.none);
+    } catch (_) {
+      // Connectivity checks are advisory. If the platform check itself fails,
+      // let the API request determine the real network state.
+      return true;
+    }
   }
 
   ApiException _handleBadResponse(Response response) {
     final statusCode = response.statusCode ?? 0;
-    final message = _extractMessage(response.data);
+    final metadata = _responseMetadata(response.data);
+    final responseMessage = metadata.message?.trim();
+    final message = responseMessage?.isNotEmpty == true
+        ? responseMessage!
+        : metadata.firstValidationMessage ?? _extractMessage(response.data);
+    final metadataErrorCode = metadata.errorCode?.trim();
+    final errorCode =
+        metadataErrorCode?.isNotEmpty == true &&
+            metadataErrorCode != unknownApiErrorCode
+        ? metadataErrorCode!
+        : _defaultErrorCode(statusCode);
+    final errors = metadata.errors;
 
     switch (statusCode) {
       case 400:
-        return BadRequestException(message);
+        return BadRequestException(
+          message,
+          errorCode: errorCode,
+          errors: errors,
+        );
       case 401:
-        return UnauthorizedException(message);
+        return UnauthorizedException(
+          message,
+          errorCode: errorCode,
+          errors: errors,
+        );
       case 403:
-        return ForbiddenException(message);
+        return ForbiddenException(
+          message,
+          errorCode: errorCode,
+          errors: errors,
+        );
       case 404:
-        return NotFoundException(message);
+        return NotFoundException(message, errorCode: errorCode, errors: errors);
       case 422:
-        return ValidationException(message);
+        return ValidationException(
+          message,
+          errorCode: errorCode,
+          errors: errors,
+        );
       case 500:
       case 502:
       case 503:
-        return ServerException(message);
+      case 504:
+        return ServerException(message, errorCode: errorCode, errors: errors);
       default:
-        return ApiException(message);
+        return ApiException(message, errorCode: errorCode, errors: errors);
     }
+  }
+
+  ApiResponseMetadata _responseMetadata(dynamic data) {
+    if (data is! Map) return const ApiResponseMetadata();
+
+    return ApiResponseMetadata.fromJson(<String, dynamic>{
+      for (final entry in data.entries) entry.key.toString(): entry.value,
+    });
+  }
+
+  String _defaultErrorCode(int statusCode) {
+    return switch (statusCode) {
+      400 => 'BAD_REQUEST',
+      401 => 'UNAUTHORIZED',
+      403 => 'FORBIDDEN',
+      404 => 'NOT_FOUND',
+      422 => 'VALIDATION_ERROR',
+      500 || 502 || 503 || 504 => 'SERVER_ERROR',
+      _ => statusCode > 0 ? 'HTTP_$statusCode' : unknownApiErrorCode,
+    };
   }
 
   ApiException _handleDioException(DioException error) {
@@ -357,23 +694,24 @@ class ApiClient {
       case DioExceptionType.unknown:
         final err = error.error;
         if (err is ApiException) return err;
+        if (err is SocketException) {
+          return const NoInternetException('Connection error');
+        }
         return ApiException(error.message ?? 'Unknown network error');
     }
   }
 
   String _extractMessage(dynamic data) {
     if (data is Map) {
-      if (data['message'] != null) return data['message'].toString();
-      if (data['error'] != null) return data['error'].toString();
+      final message = data['message']?.toString().trim();
+      if (message?.isNotEmpty == true) return message!;
+      final error = data['error']?.toString().trim();
+      if (error?.isNotEmpty == true) return error!;
 
-      if (data['errors'] is Map) {
-        final errors = data['errors'] as Map;
-        if (errors.isNotEmpty) {
-          final firstValue = errors.values.first;
-          if (firstValue is List && firstValue.isNotEmpty) {
-            return firstValue.first.toString();
-          }
-          return firstValue.toString();
+      final errors = normalizeApiValidationErrors(data['errors']);
+      for (final messages in errors.values) {
+        if (messages.isNotEmpty) {
+          return messages.first;
         }
       }
 

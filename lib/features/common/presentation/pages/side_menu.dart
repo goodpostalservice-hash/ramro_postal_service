@@ -7,11 +7,8 @@ import 'package:get/get.dart';
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
 import 'package:ramro_postal_service/core/storage/storage_util.dart';
 import 'package:ramro_postal_service/core/widgets/outline_small_button.dart';
-import 'package:ramro_postal_service/routes/app_routes.dart';
 import '../../../../core/models/user_model.dart';
-import '../../../../core/storage/secure_storage.dart';
-import '../../../../core/usecases/usecase.dart';
-import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../../../core/utils/app_url.dart';
 import '../../../auth/presentation/widgets/logout_dialog.dart';
 import '../controllers/common_controller.dart'; // for AppConstant, routes, etc.
 
@@ -61,47 +58,64 @@ class MenuScreen extends GetView<CommonController> {
                               controller.locationEnabled.value = v,
                         ),
                       ),
-                      const _DividerLine(),
+
                       // _SettingsTile.navTile(
                       //   leadingIcon: Assets.language,
                       //   title: 'Language',
                       //   trailingText: 'English',
                       //   onTap: () {},
                       // ),
-                      _SettingsTile.navTile(
-                        leadingIcon: Assets.orderHistory,
-                        title: 'My QR',
-                        onTap: () {
-                          Get.toNamed(AppRoutes.qr);
-                        },
-                      ),
-                      const _DividerLine(),
-                      _SettingsTile.navTile(
-                        leadingIcon: Assets.language,
-                        title: 'Available Packages',
-                        onTap: () {
-                          Get.toNamed(AppRoutes.getPackage);
-                        },
-                      ),
+                      if (SStorageUtil.getUserRole() == 'user') ...[
+                        const _DividerLine(),
+                        _SettingsTile.navTile(
+                          leadingIcon: Assets.orderHistory,
+                          title: 'My QR',
+                          onTap: () {
+                            Get.toNamed(AppRoutes.qr);
+                          },
+                        ),
+                        const _DividerLine(),
+                        _SettingsTile.navTile(
+                          leadingIcon: Assets.orderHistory,
+                          title: 'Order History',
+                          onTap: () {
+                            Get.toNamed(AppRoutes.ordersHistory);
+                          },
+                        ),
 
-                      const _DividerLine(),
-                      _SettingsTile.navTile(
-                        leadingIcon: Assets.wallet,
-                        title: 'Wallet',
-                        onTap: () {
-                          Get.toNamed(AppRoutes.wallet);
-                        },
-                      ),
-                      const _DividerLine(),
-                      _SettingsTile.navTile(
-                        leadingIcon: Assets.subscription,
-                        title: 'My Subscription',
-                        onTap: () {
-                          Get.toNamed(AppRoutes.subscription);
-                        },
-                      ),
+                        const _DividerLine(),
+                        _SettingsTile.navTile(
+                          leadingIcon: Assets.language,
+                          title: 'Available Packages',
+                          onTap: () {
+                            Get.toNamed(AppRoutes.getPackage);
+                          },
+                        ),
+                        const _DividerLine(),
+                        _SettingsTile.navTile(
+                          leadingIcon: Assets.wallet,
+                          title: 'Wallet',
+                          onTap: () {
+                            Get.toNamed(AppRoutes.wallet);
+                          },
+                        ),
+                        const _DividerLine(),
+                        _SettingsTile.navTile(
+                          leadingIcon: Assets.subscription,
+                          title: 'My Subscription',
+                          onTap: () {
+                            Get.toNamed(AppRoutes.subscription);
+                          },
+                        ),
+                        const _DividerLine(),
+                        _SettingsTile.navTile(
+                          leadingIcon: Assets.addMissingPlace,
+                          title: 'Add missing place',
+                          onTap: () => Get.toNamed(AppRoutes.addAddress),
+                        ),
+                      ],
 
-                      if (SStorageUtil.getUserData()?.userType == 'driver') ...[
+                      if (SStorageUtil.getUserRole() == 'driver') ...[
                         const _DividerLine(),
                         _SettingsTile.navTile(
                           leadingIcon: Assets.language,
@@ -120,20 +134,6 @@ class MenuScreen extends GetView<CommonController> {
                           },
                         ),
                       ],
-                      const _DividerLine(),
-                      _SettingsTile.navTile(
-                        leadingIcon: Assets.orderHistory,
-                        title: 'Order History',
-                        onTap: () {
-                          Get.toNamed(AppRoutes.ordersHistory);
-                        },
-                      ),
-                      const _DividerLine(),
-                      _SettingsTile.navTile(
-                        leadingIcon: Assets.addMissingPlace,
-                        title: 'Add missing place',
-                        onTap: () => Get.toNamed(AppRoutes.addAddress),
-                      ),
                     ],
                   ),
                   AppSpacing.gapMd,
@@ -193,15 +193,22 @@ class _NoGlowBouncyBehavior extends ScrollBehavior {
 }
 
 /// ---------- Profile Card ----------
-class _ProfileCard extends StatelessWidget {
+class _ProfileCard extends StatefulWidget {
   const _ProfileCard();
 
   @override
+  State<_ProfileCard> createState() => _ProfileCardState();
+}
+
+class _ProfileCardState extends State<_ProfileCard> {
+  @override
   Widget build(BuildContext context) {
     final UserData? profileResponse = SStorageUtil.getUserData();
+    final profileImageUrl = AppUrl.resolveMedia(profileResponse?.image);
     return InkWell(
-      onTap: () {
-        Get.toNamed(AppRoutes.profile);
+      onTap: () async {
+        await Get.toNamed(AppRoutes.profile);
+        if (mounted) setState(() {});
       },
       child: Container(
         padding: AppSpacing.all(AppSpacing.sm),
@@ -216,25 +223,31 @@ class _ProfileCard extends StatelessWidget {
             Container(
               decoration: const BoxDecoration(shape: BoxShape.circle),
               child: ClipOval(
-                child: CachedNetworkImage(
-                  height: AppSizes.avatarXl - AppSpacing.sm,
-                  width: AppSizes.avatarXl - AppSpacing.sm,
-                  fit: BoxFit.cover,
-                  imageUrl:
-                      'https://cdn-icons-png.flaticon.com/512/3135/3135715.png',
-                  placeholder: (_, __) => Image.asset(
-                    AppAssets.bannersIcAppCardPlaceholder,
-                    height: AppSizes.avatarXl - AppSpacing.sm,
-                    width: AppSizes.avatarXl - AppSpacing.sm,
-                    fit: BoxFit.cover,
-                  ),
-                  errorWidget: (_, __, ___) => Image.asset(
-                    AppAssets.bannersIcAppCardPlaceholder,
-                    height: AppSizes.avatarXl - AppSpacing.sm,
-                    width: AppSizes.avatarXl - AppSpacing.sm,
-                    fit: BoxFit.cover,
-                  ),
-                ),
+                child: profileImageUrl.isEmpty
+                    ? Image.asset(
+                        AppAssets.bannersIcAppCardPlaceholder,
+                        height: AppSizes.avatarXl - AppSpacing.sm,
+                        width: AppSizes.avatarXl - AppSpacing.sm,
+                        fit: BoxFit.cover,
+                      )
+                    : CachedNetworkImage(
+                        height: AppSizes.avatarXl - AppSpacing.sm,
+                        width: AppSizes.avatarXl - AppSpacing.sm,
+                        fit: BoxFit.cover,
+                        imageUrl: profileImageUrl,
+                        placeholder: (_, __) => Image.asset(
+                          AppAssets.bannersIcAppCardPlaceholder,
+                          height: AppSizes.avatarXl - AppSpacing.sm,
+                          width: AppSizes.avatarXl - AppSpacing.sm,
+                          fit: BoxFit.cover,
+                        ),
+                        errorWidget: (_, __, ___) => Image.asset(
+                          AppAssets.bannersIcAppCardPlaceholder,
+                          height: AppSizes.avatarXl - AppSpacing.sm,
+                          width: AppSizes.avatarXl - AppSpacing.sm,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
               ),
             ),
             AppSpacing.horizontalGapMd,

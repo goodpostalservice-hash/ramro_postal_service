@@ -1,13 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
 import 'package:ramro_postal_service/core/widgets/custom_app_widget.dart';
+import 'package:ramro_postal_service/core/widgets/data_freshness_notice.dart';
+import 'package:ramro_postal_service/core/widgets/empty_state.dart';
+import 'package:ramro_postal_service/core/widgets/error_state.dart';
+import 'package:ramro_postal_service/core/widgets/loading_state.dart';
+import 'package:ramro_postal_service/features/common/data/models/location_data_response.dart';
+import 'package:ramro_postal_service/features/common/domain/services/location_details_resolver.dart';
 import 'package:ramro_postal_service/features/qr/data/models/delete_qr_request.dart';
+import 'package:ramro_postal_service/features/qr/data/models/my_qr_response.dart';
 
 import '../../../search/presentation/bindings/show_search_on_map_binding.dart';
 import '../../../search/presentation/pages/show_search_on_map_screen.dart';
 import '../controllers/qr_controller.dart';
+import '../controllers/qr_share_service.dart';
 
 class MyQRScreen extends StatefulWidget {
   const MyQRScreen({super.key});
@@ -18,12 +28,26 @@ class MyQRScreen extends StatefulWidget {
 
 class _MyQRScreenState extends State<MyQRScreen> {
   final QrController controller = Get.find<QrController>();
+  final LocationDetailsResolver _locationDetailsResolver =
+      Get.find<LocationDetailsResolver>();
+  final QrShareService _shareService = const QrShareService();
 
   /// Tracks the ID of the QR currently being deleted, so only its
   /// delete button shows a spinner instead of all of them.
   final Rxn<dynamic> _deletingId = Rxn<dynamic>();
+  final RxBool _isOpeningMap = false.obs;
+  final RxBool _isSharingQr = false.obs;
+  final RxBool _showShareProgress = false.obs;
+  Timer? _shareProgressTimer;
+  int _mapLookupGeneration = 0;
 
-  static const String _kBaseUrl = 'https://ramropostalservice.com/';
+  static const String _kBaseUrl = 'https://ramropostalservice.com';
+
+  @override
+  void dispose() {
+    _shareProgressTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,19 +55,55 @@ class _MyQRScreenState extends State<MyQRScreen> {
       backgroundColor: Colors.grey[200],
       appBar: backAppBar("Generated QR".toUpperCase(), context),
       body: Obx(() {
-        if (controller.isLoading.value) {
-          return const Center(child: CircularProgressIndicator());
+        final snapshot = controller.qrSnapshot.value;
+        final error = controller.qrLoadError.value;
+        if (snapshot == null && error != null) {
+          return ErrorState(
+            title: 'Could not load your QR codes',
+            message: error,
+            onRetry: () => controller.getmyqr(forceRefresh: true),
+          );
         }
-        if (controller.qrList.isEmpty) {
-          return const Center(child: Text("No QR Codes Found"));
-        }
-        return Padding(
-          padding: const EdgeInsets.all(7),
-          child: ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: controller.qrList.length,
-            itemBuilder: (_, index) => _buildQrItem(controller.qrList[index]),
+        if (snapshot == null) return const LoadingState();
+        return RefreshIndicator(
+          onRefresh: () => controller.getmyqr(forceRefresh: true),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              if (snapshot.isStale)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: AppSpacing.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.sm,
+                    ),
+                    child: DataFreshnessNotice(
+                      snapshot: snapshot,
+                      onRetry: () => controller.getmyqr(forceRefresh: true),
+                    ),
+                  ),
+                ),
+              if (controller.qrList.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(
+                    title: 'No QR codes yet',
+                    message:
+                        'Your generated address QR codes will appear here.',
+                    icon: Icons.qr_code_rounded,
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.all(7),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (_, index) => _buildQrItem(controller.qrList[index]),
+                      childCount: controller.qrList.length,
+                    ),
+                  ),
+                ),
+            ],
           ),
         );
       }),
@@ -53,12 +113,12 @@ class _MyQRScreenState extends State<MyQRScreen> {
   // ─────────────────────────────────────────────────────────────────────
   // QR LIST ITEM
   // ─────────────────────────────────────────────────────────────────────
-  Widget _buildQrItem(dynamic item) {
-    final label = item.label?.trim() as String?;
-    final fullAddress = item.fullAddress?.trim() as String?;
+  Widget _buildQrItem(MyQRResponse item) {
+    final label = item.label?.trim();
+    final fullAddress = item.fullAddress?.trim();
     final hasLabel = label != null && label.isNotEmpty;
     final hasFullAddress = fullAddress != null && fullAddress.isNotEmpty;
-    final qrUrl = '$_kBaseUrl${item.qrcodePath}';
+    final qrUrl = _buildQrUrl(item.qrcodePath);
 
     return InkWell(
       onTap: () => _showQrPreview(
@@ -133,9 +193,12 @@ class _MyQRScreenState extends State<MyQRScreen> {
             Obx(() {
               // Check if THIS specific item is currently being deleted
               final isDeletingThis = _deletingId.value == item.id;
+              final canDelete = controller.qrSnapshot.value?.isStale != true;
 
               return IconButton(
-                tooltip: 'Delete QR Code',
+                tooltip: canDelete
+                    ? 'Delete QR Code'
+                    : 'Refresh QR codes before deleting',
                 icon: isDeletingThis
                     ? const SizedBox(
                         height: 24,
@@ -146,9 +209,12 @@ class _MyQRScreenState extends State<MyQRScreen> {
                               .red, // Makes the spinner visible and matches the delete color
                         ),
                       )
-                    : const Icon(Icons.delete, color: Colors.red),
+                    : Icon(
+                        Icons.delete,
+                        color: canDelete ? Colors.red : appTheme.gray400,
+                      ),
                 // Disable button if this item is deleting, otherwise trigger confirmation
-                onPressed: isDeletingThis
+                onPressed: isDeletingThis || !canDelete
                     ? null
                     : () => _confirmDelete(
                         itemId: item.id,
@@ -213,15 +279,19 @@ class _MyQRScreenState extends State<MyQRScreen> {
   // ─────────────────────────────────────────────────────────────────────
   // QR PREVIEW DIALOG
   // ─────────────────────────────────────────────────────────────────────
-  void _showQrPreview({
-    required dynamic item,
+  Future<void> _showQrPreview({
+    required MyQRResponse item,
     required String? label,
     required String? fullAddress,
     required bool hasLabel,
     required bool hasFullAddress,
     required String qrUrl,
-  }) {
-    Get.dialog(
+  }) async {
+    _isOpeningMap.value = false;
+    _isSharingQr.value = false;
+    _showShareProgress.value = false;
+
+    await Get.dialog<void>(
       Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         child: Padding(
@@ -308,30 +378,31 @@ class _MyQRScreenState extends State<MyQRScreen> {
                 physics: const BouncingScrollPhysics(),
                 child: Row(
                   children: [
-                    AppButton(
-                      label: "Show in Map",
-                      variant: AppButtonVariant.outlined,
-                      icon: Icon(Icons.map_outlined, size: getSize(18)),
-                      onPressed: () => _openMap(item, fullAddress, label),
+                    Obx(
+                      () => AppButton(
+                        label: "Show in Map",
+                        variant: AppButtonVariant.outlined,
+                        icon: Icon(Icons.map_outlined, size: getSize(18)),
+                        isLoading: _isOpeningMap.value,
+                        isEnabled: !_showShareProgress.value,
+                        loadingText: 'Finding address...',
+                        onPressed: () => _openMap(item, fullAddress, label),
+                      ),
                     ),
                     SizedBox(width: getHorizontalSize(12)),
-                    AppButton(
-                      label: "Share",
-                      variant: AppButtonVariant.filled,
-                      icon: Icon(
-                        Icons.ios_share_rounded,
-                        size: getSize(18),
-                        color: appTheme.orangeBase,
+                    Obx(
+                      () => AppButton(
+                        label: "Share",
+                        variant: AppButtonVariant.filled,
+                        icon: Icon(
+                          Icons.ios_share_rounded,
+                          size: getSize(18),
+                          color: appTheme.gray25,
+                        ),
+                        isLoading: _showShareProgress.value,
+                        isEnabled: !_isOpeningMap.value,
+                        onPressed: () => _shareQr(qrUrl),
                       ),
-                      onPressed: () async {
-                        Get.back();
-                        // TODO: Implement share functionality
-                        // await shareQrSvgAsStyledPng(
-                        //   svgUrl: qrUrl,
-                        //   caption: "Scan to view the address",
-                        //   logoAssetPath: "assets/icons/logo.png",
-                        // );
-                      },
                     ),
                   ],
                 ),
@@ -341,13 +412,52 @@ class _MyQRScreenState extends State<MyQRScreen> {
         ),
       ),
     );
+
+    _mapLookupGeneration++;
+    _isOpeningMap.value = false;
+    _isSharingQr.value = false;
+    _shareProgressTimer?.cancel();
+    _showShareProgress.value = false;
+  }
+
+  Future<void> _shareQr(String qrUrl) async {
+    if (_isSharingQr.value || _isOpeningMap.value) return;
+
+    _isSharingQr.value = true;
+    _shareProgressTimer?.cancel();
+    _shareProgressTimer = Timer(const Duration(milliseconds: 400), () {
+      if (_isSharingQr.value) _showShareProgress.value = true;
+    });
+    try {
+      await _shareService.shareRemoteQrAsStyledCard(
+        imageUrl: qrUrl,
+        logoAssetPath: AppAssets.iconsLogo,
+        caption: 'Scan to view the address',
+      );
+    } catch (error) {
+      debugPrint('Failed to share QR location: $error');
+      if (mounted) {
+        Get.snackbar(
+          'Unable to share',
+          'Could not prepare the QR code. Check your connection and try again.',
+        );
+      }
+    } finally {
+      _shareProgressTimer?.cancel();
+      _isSharingQr.value = false;
+      _showShareProgress.value = false;
+    }
   }
 
   // ─────────────────────────────────────────────────────────────────────
   // OPEN MAP
   // ─────────────────────────────────────────────────────────────────────
-  void _openMap(dynamic item, String? fullAddress, String? label) {
-    Get.back();
+  Future<void> _openMap(
+    MyQRResponse item,
+    String? fullAddress,
+    String? label,
+  ) async {
+    if (_isOpeningMap.value || _isSharingQr.value) return;
 
     final latitude = double.tryParse(item.destinationLatitude ?? '');
     final longitude = double.tryParse(item.destinationLongitude ?? '');
@@ -357,18 +467,64 @@ class _MyQRScreenState extends State<MyQRScreen> {
       return;
     }
 
-    Get.to(
-      () => ShowSearchOnMapScreen(
+    final lookupGeneration = ++_mapLookupGeneration;
+    _isOpeningMap.value = true;
+
+    LocationData? addressData;
+    try {
+      addressData = (await _locationDetailsResolver.resolve(
         latitude: latitude,
         longitude: longitude,
-        address: fullAddress ?? label ?? 'QR Location',
-        houseno: '',
-        street: '',
-        zone: '',
-        sub: '',
-        locationName: label ?? '',
+      ))?.data;
+    } catch (_) {
+      // Coordinates and the QR's saved address remain valid fallbacks.
+    }
+
+    if (!mounted || lookupGeneration != _mapLookupGeneration) return;
+
+    final resolvedAddress = _firstNonBlank([
+      addressData?.fullAddressDetail,
+      addressData?.locationName,
+      fullAddress,
+      label,
+      'QR Location',
+    ]);
+
+    _isOpeningMap.value = false;
+    if (Get.isDialogOpen == true) Get.back();
+
+    await Get.to(
+      () => ShowSearchOnMapScreen(
+        addressId: addressData?.id,
+        latitude: latitude,
+        longitude: longitude,
+        address: resolvedAddress,
+        houseno: addressData?.houseNum?.trim() ?? '',
+        street: addressData?.street?.trim() ?? '',
+        zone: addressData?.zone?.trim() ?? '',
+        sub: addressData?.subZone?.trim() ?? '',
+        locationName: _firstNonBlank([addressData?.locationName, label]),
       ),
       binding: ShowSearchOnMapBinding(),
     );
+  }
+
+  String _firstNonBlank(Iterable<Object?> values) {
+    for (final value in values) {
+      final normalized = value?.toString().trim() ?? '';
+      if (normalized.isNotEmpty) return normalized;
+    }
+    return '';
+  }
+
+  String _buildQrUrl(String? path) {
+    final trimmedPath = path?.trim() ?? '';
+    if (trimmedPath.startsWith('http://') ||
+        trimmedPath.startsWith('https://')) {
+      return trimmedPath;
+    }
+
+    final relativePath = trimmedPath.replaceFirst(RegExp(r'^/+'), '');
+    return '$_kBaseUrl/$relativePath';
   }
 }

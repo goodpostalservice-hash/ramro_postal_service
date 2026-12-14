@@ -94,6 +94,7 @@ class _GoogleSearchScreenState extends State<GoogleSearchScreen> {
 
     Get.to(
       () => ShowSearchOnMapScreen(
+        addressId: item.isRamro ? item.id : null,
         longitude: double.tryParse(longitude) ?? 0.0,
         latitude: double.tryParse(latitude) ?? 0.0,
         address: address,

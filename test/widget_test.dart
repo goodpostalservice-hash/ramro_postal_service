@@ -1,30 +1,42 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:ramro_postal_service/main.dart';
+import 'package:get/get.dart';
+import 'package:ramro_postal_service/core/network/network_status_service.dart';
+import 'package:ramro_postal_service/core/widgets/network_status_banner.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  tearDown(Get.reset);
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  testWidgets('renders its child when the network service is not registered', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: NetworkStatusBanner(child: Text('Content'))),
+    );
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+    expect(find.text('Content'), findsOneWidget);
+    expect(find.text('No internet connection'), findsNothing);
+  });
+
+  testWidgets('keeps checks hidden and only reports actionable status', (
+    tester,
+  ) async {
+    final service = NetworkStatusService();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NetworkStatusBanner(
+          service: service,
+          child: const Text('Content'),
+        ),
+      ),
+    );
+
+    expect(find.text('Content'), findsOneWidget);
+    expect(find.text('No internet connection'), findsNothing);
+
+    service.status.value = AppNetworkStatus.offline;
     await tester.pump();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('No internet connection'), findsOneWidget);
   });
 }

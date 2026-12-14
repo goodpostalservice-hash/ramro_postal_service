@@ -1,18 +1,36 @@
-class OtpResponse {
-  bool? success;
-  String? message;
-  Data? data;
+import '../../../../core/models/api_response_metadata.dart';
 
-  OtpResponse({this.success, this.message, this.data});
+class OtpResponse extends ApiResponseMetadata {
+  final Data? data;
 
-  OtpResponse.fromJson(Map<String, dynamic> json) {
-    success = json['success'];
-    message = json['message'];
-    if (json['data'] is Map<String, dynamic>) {
-      data = Data.fromJson(json['data']);
-    } else {
-      data = null;
-    }
+  const OtpResponse({
+    super.success,
+    super.message,
+    super.errorCode,
+    super.errors,
+    this.data,
+  });
+
+  factory OtpResponse.fromJson(Map<String, dynamic> json) {
+    final metadata = ApiResponseMetadata.fromJson(json);
+    final responseData = json['data'];
+    return OtpResponse(
+      success: metadata.success,
+      message: metadata.message,
+      errorCode: metadata.errorCode,
+      errors: metadata.errors,
+      data: responseData is Map
+          ? Data.fromJson(_stringKeyedMap(responseData))
+          : null,
+    );
+  }
+
+  @override
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      ...super.toJson(),
+      if (data != null) 'data': data!.toJson(),
+    };
   }
 }
 
@@ -24,11 +42,10 @@ class Data {
 
   Data.fromJson(Map<String, dynamic> json) {
     token = json['token'];
-    if (json['user'] is Map<String, dynamic>) {
-      user = User.fromJson(json['user']);
-    } else {
-      user = null;
-    }
+    final responseUser = json['user'];
+    user = responseUser is Map
+        ? User.fromJson(_stringKeyedMap(responseUser))
+        : null;
   }
 
   Map<String, dynamic> toJson() {
@@ -45,12 +62,12 @@ class User {
   int? id;
   String? uuid;
   String? macAddress;
-  int? iskycVerified;
+  bool? iskycVerified;
   String? firstName;
   String? lastName;
-  Null image;
+  String? image;
   String? email;
-  Null emailVerifiedAt;
+  String? emailVerifiedAt;
   String? countryCode;
   String? phone;
   bool? isPhoneVerified;
@@ -157,4 +174,10 @@ class User {
     data['updated_at'] = updatedAt;
     return data;
   }
+}
+
+Map<String, dynamic> _stringKeyedMap(Map<dynamic, dynamic> source) {
+  return <String, dynamic>{
+    for (final entry in source.entries) entry.key.toString(): entry.value,
+  };
 }

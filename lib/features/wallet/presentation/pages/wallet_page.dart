@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 
 import 'package:get/get.dart';
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
+import '../../../../core/widgets/data_freshness_notice.dart';
 import '../../../../core/widgets/custom_app_widget.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/error_state.dart';
+import '../../../../core/widgets/loading_state.dart';
 import '../controllers/wallet_controller.dart';
-
-import 'package:intl/intl.dart';
 
 class WalletView extends GetView<WalletController> {
   const WalletView({super.key});
@@ -18,15 +19,44 @@ class WalletView extends GetView<WalletController> {
 
     return Scaffold(
       appBar: backAppBar("Wallet Details", context),
-      body: SingleChildScrollView(
-        padding: AppSpacing.cardInsets,
-        child: Obx(() {
-          final wallet = controller.walletResult.value.wallet;
-          return Skeletonizer(
-            enabled: controller.isLoading.value,
+      body: Obx(() {
+        final snapshot = controller.walletSnapshot.value;
+        final error = controller.errorMessage.value;
+        if (snapshot == null && error != null) {
+          return ErrorState(
+            title: 'Could not load your wallet',
+            message: error,
+            onRetry: controller.getWallet,
+          );
+        }
+        if (snapshot == null) return const LoadingState();
+
+        final wallet = controller.walletResult?.wallet;
+        if (wallet == null) {
+          return EmptyState(
+            title: 'Wallet not available',
+            message: 'No wallet has been created for this account yet.',
+            icon: Icons.account_balance_wallet_outlined,
+            actionLabel: 'Refresh',
+            onAction: controller.getWallet,
+            padding: AppSpacing.pageHorizontalPadding,
+          );
+        }
+        return RefreshIndicator(
+          onRefresh: controller.getWallet,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: AppSpacing.cardInsets,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (snapshot.isStale) ...[
+                  DataFreshnessNotice(
+                    snapshot: snapshot,
+                    onRetry: controller.getWallet,
+                  ),
+                  AppSpacing.gapMd,
+                ],
                 // Main Balance Card
                 Card(
                   child: Padding(
@@ -39,7 +69,7 @@ class WalletView extends GetView<WalletController> {
                         ),
                         AppSpacing.gapSm,
                         Text(
-                          '${wallet?.avilableTokens ?? 0}',
+                          '${wallet.avilableTokens ?? 0}',
                           style: theme.textTheme.displayMedium?.copyWith(
                             color: theme.colorScheme.primary,
                             fontWeight: FontWeight.bold,
@@ -53,12 +83,12 @@ class WalletView extends GetView<WalletController> {
                           children: [
                             _TokenStat(
                               label: 'Used Tokens',
-                              value: '${wallet?.usedTokens ?? 0}',
+                              value: '${wallet.usedTokens ?? 0}',
                               theme: theme,
                             ),
                             _TokenStat(
                               label: 'Wallet ID',
-                              value: '#${wallet?.id ?? 'N/A'}',
+                              value: '#${wallet.id ?? 'N/A'}',
                               theme: theme,
                             ),
                           ],
@@ -77,30 +107,26 @@ class WalletView extends GetView<WalletController> {
                     children: [
                       _InfoTile(
                         label: 'User Type',
-                        value: wallet?.userType ?? 'Standard',
+                        value: wallet.userType ?? 'Standard',
                         icon: Icons.person_outline,
                         theme: theme,
                       ),
                       _InfoTile(
                         label: 'User ID',
-                        value: '${wallet?.userId ?? 'N/A'}',
+                        value: '${wallet.userId ?? 'N/A'}',
                         icon: Icons.fingerprint,
                         theme: theme,
+                        isLast: true,
                       ),
                     ],
                   ),
                 ),
               ],
             ),
-          );
-        }),
-      ),
+          ),
+        );
+      }),
     );
-  }
-
-  String _formatDate(DateTime? date) {
-    if (date == null) return 'N/A';
-    return DateFormat('MMM dd, yyyy').format(date);
   }
 }
 

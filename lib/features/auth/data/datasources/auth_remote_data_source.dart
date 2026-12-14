@@ -23,12 +23,19 @@ abstract class AuthRemoteDataSource {
 class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   final ApiClient apiClient;
   const AuthRemoteDataSourceImpl({required this.apiClient});
+
+  String get _selectedUserType {
+    final userType = SStorageUtil.getUserRole();
+    if (userType == null) {
+      throw StateError('Select a user role before continuing.');
+    }
+    return userType;
+  }
+
   @override
   Future<LoginResponse> login(LoginRequest request) async {
     final response = await apiClient.post(
-      SStorageUtil.getUserData()!.userType == 'user'
-          ? ApiConstant.login
-          : ApiConstant.driverLogin,
+      _selectedUserType == 'user' ? ApiConstant.login : ApiConstant.driverLogin,
       data: request.toJson(),
       needToken: false,
     );
@@ -50,7 +57,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   @override
   Future<OtpResponse> checkOtp(OtpCheckRequest request) async {
     final response = await apiClient.post(
-      SStorageUtil.getUserData()!.userType == 'user'
+      _selectedUserType == 'user'
           ? ApiConstant.verify
           : ApiConstant.driverVerify,
       data: request.toJson(),
@@ -63,7 +70,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   @override
   Future<ResendOtpResponse> resendOtp(ResendOtpRequest request) async {
     final response = await apiClient.post(
-      SStorageUtil.getUserData()!.userType == 'user'
+      _selectedUserType == 'user'
           ? ApiConstant.resendOtp
           : ApiConstant.driverResendOtp,
       data: request.toJson(),
@@ -76,7 +83,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   @override
   Future<LogOutResponse> logout() async {
     final response = await apiClient.get(
-      SStorageUtil.getUserData()!.userType == 'user'
+      _selectedUserType == 'user'
           ? ApiConstant.logout
           : ApiConstant.driverLogout,
       needToken: true,

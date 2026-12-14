@@ -4,7 +4,9 @@ import 'package:ramro_postal_service/core/constants/app_exports.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/widgets/custom_app_widget.dart';
-import '../../data/models/privacy_data.dart';
+import '../../../../core/widgets/data_freshness_notice.dart';
+import '../../../../core/widgets/error_state.dart';
+import '../../data/models/terms_data.dart';
 import '../controllers/settings_controller.dart';
 
 class PrivacyPolicyScreen extends GetView<SettingsController> {
@@ -22,37 +24,61 @@ class PrivacyPolicyScreen extends GetView<SettingsController> {
     return Scaffold(
       backgroundColor: appTheme.gray25,
       appBar: backAppBar('Privacy Policy', context),
-      body: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        itemCount:
-            controller.privacyPolicyData.value?.sections.length ??
-            0 + 3, // +3 for Intro, Contact, Spacing
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return _buildHeader(context);
-          } else if (index <=
-              (controller.privacyPolicyData.value?.sections.length ?? 0)) {
-            final section =
-                controller.privacyPolicyData.value!.sections[index - 1];
-            return _buildSection(section);
-          } else if (index ==
-              (controller.privacyPolicyData.value?.sections.length ?? 0) + 1) {
-            return _buildContactCard(context);
-          } else {
-            return const SizedBox(height: 40);
-          }
-        },
-      ),
+      body: Obx(() {
+        final privacy = controller.privacyPolicyData.value;
+        if (controller.isGettingPrivacyPolicy.value && privacy == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (privacy == null) {
+          return ErrorState(
+            title: 'Privacy policy unavailable',
+            message: controller.privacyError.value,
+            onRetry: controller.getPrivacyPolicy,
+          );
+        }
+
+        return Column(
+          children: [
+            if (controller.privacySnapshot.value?.isStale == true)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: DataFreshnessNotice(
+                  snapshot: controller.privacySnapshot.value,
+                  onRetry: controller.getPrivacyPolicy,
+                ),
+              ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 24,
+                ),
+                itemCount: privacy.sections.length + 3,
+                itemBuilder: (context, index) {
+                  if (index == 0) return _buildHeader(context, privacy);
+                  if (index <= privacy.sections.length) {
+                    return _buildSection(privacy.sections[index - 1], index);
+                  }
+                  if (index == privacy.sections.length + 1) {
+                    return _buildContactCard(context, privacy.contactInfo);
+                  }
+                  return const SizedBox(height: 40);
+                },
+              ),
+            ),
+          ],
+        );
+      }),
     );
   }
 
   // ── Header Widget ──
-  Widget _buildHeader(BuildContext context) {
+  Widget _buildHeader(BuildContext context, TermsData privacy) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          controller.privacyPolicyData.value?.title ?? '',
+          privacy.title,
           style: const TextStyle(
             fontSize: 28,
             fontWeight: FontWeight.w800,
@@ -60,24 +86,8 @@ class PrivacyPolicyScreen extends GetView<SettingsController> {
           ),
         ),
         const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1976D2).withOpacity(0.1),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Text(
-            'Effective Date: ${controller.privacyPolicyData.value?.effectiveDate ?? ''}',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF1976D2),
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
         Text(
-          controller.privacyPolicyData.value?.introduction ?? '',
+          privacy.description,
           style: TextStyle(fontSize: 15, height: 1.6, color: Colors.grey[700]),
         ),
         const SizedBox(height: 32),
@@ -88,7 +98,7 @@ class PrivacyPolicyScreen extends GetView<SettingsController> {
   }
 
   // ── Section Widget ──
-  Widget _buildSection(PrivacySection section) {
+  Widget _buildSection(TermsSection section, int number) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 28),
       child: Column(
@@ -109,7 +119,7 @@ class PrivacyPolicyScreen extends GetView<SettingsController> {
                 ),
                 alignment: Alignment.center,
                 child: Text(
-                  '${section.id}',
+                  '$number',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -119,7 +129,7 @@ class PrivacyPolicyScreen extends GetView<SettingsController> {
               ),
               Expanded(
                 child: Text(
-                  section.heading,
+                  section.title,
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
@@ -133,7 +143,7 @@ class PrivacyPolicyScreen extends GetView<SettingsController> {
           Padding(
             padding: const EdgeInsets.only(left: 40),
             child: Text(
-              section.body,
+              section.content,
               style: TextStyle(
                 fontSize: 14.5,
                 height: 1.6,
@@ -147,8 +157,7 @@ class PrivacyPolicyScreen extends GetView<SettingsController> {
   }
 
   // ── Contact Card Widget ──
-  Widget _buildContactCard(BuildContext context) {
-    final contact = controller.privacyPolicyData.value?.contactInfo;
+  Widget _buildContactCard(BuildContext context, TermsContactInfo contact) {
     return Container(
       margin: const EdgeInsets.only(top: 16),
       padding: const EdgeInsets.all(20),
@@ -158,7 +167,7 @@ class PrivacyPolicyScreen extends GetView<SettingsController> {
         border: Border.all(color: const Color(0xFFE0E0E0)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.03),
+            color: Colors.black.withValues(alpha: 0.03),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -179,7 +188,7 @@ class PrivacyPolicyScreen extends GetView<SettingsController> {
           _contactRow(
             Icons.language,
             'Website',
-            contact!.website,
+            contact.website,
             () => _launchUrl(contact.website),
           ),
           const SizedBox(height: 16),

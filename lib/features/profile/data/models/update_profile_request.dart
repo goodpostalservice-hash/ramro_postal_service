@@ -5,6 +5,7 @@ class UpdateProfileRequest {
   String? address;
   String? dateOfBirth;
   String? phone;
+  String? imagePath;
 
   UpdateProfileRequest({
     this.firstName,
@@ -13,6 +14,7 @@ class UpdateProfileRequest {
     this.address,
     this.dateOfBirth,
     this.phone,
+    this.imagePath,
   });
 
   Map<String, dynamic> toJson() {

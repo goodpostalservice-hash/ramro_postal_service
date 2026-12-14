@@ -2,6 +2,8 @@ import '../../domain/repositories/qr_repository.dart';
 import '../datasources/qr_remote_data_source.dart';
 import 'package:dartz/dartz.dart';
 import '../../../../core/error/failures.dart';
+import '../../../../core/error/failure_mapper.dart';
+import '../../../../core/models/data_snapshot.dart';
 import '../models/generate_qr_request.dart';
 import '../models/generated_qr_response.dart';
 import '../models/my_qr_response.dart';
@@ -19,18 +21,18 @@ class QrRepositoryImpl implements QrRepository {
       final result = await remoteDataSource.generateqr(request);
       return Right(result);
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
 
   @override
-  Future<Either<Failure, List<MyQRResponse>>> getmyqr() async {
+  Future<Either<Failure, DataSnapshot<List<MyQRResponse>>>> getmyqr({
+    bool forceRefresh = false,
+  }) async {
     try {
-      final result = await remoteDataSource.getmyqr();
-         
-      return Right(result);
+      return Right(DataSnapshot.remote(await remoteDataSource.getmyqr()));
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
 
@@ -42,7 +44,7 @@ class QrRepositoryImpl implements QrRepository {
       final result = await remoteDataSource.deleteQr(request);
       return Right(result);
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
 }

@@ -8,7 +8,7 @@ class LocationDataResponse {
   factory LocationDataResponse.fromJson(Map<String, dynamic> json) {
     return LocationDataResponse(
       success: json['success'] as bool?,
-      message: json['message'] as String?,
+      message: json['message']?.toString(),
       data: json['data'] != null
           ? LocationData.fromJson(json['data'] as Map<String, dynamic>)
           : null,
@@ -48,18 +48,20 @@ class LocationData {
   });
 
   LocationData.fromJson(Map<String, dynamic> json) {
-    id = json['id'];
-    longitude = json['longitude'];
-    latitude = json['latitude'];
-    cordinate = json['cordinate'];
-    zipCode = json['zip_code'];
-    area = json['area'];
-    zone = json['zone'];
-    subZone = json['sub_zone'];
-    street = json['street'];
-    houseNum = json['house_num'];
-    fullAddressDetail = json['full_address_detail'];
-    locationName = json['location_name'];
+    id = json['id'] is int
+        ? json['id'] as int
+        : int.tryParse(json['id']?.toString() ?? '');
+    longitude = json['longitude']?.toString();
+    latitude = json['latitude']?.toString();
+    cordinate = json['cordinate']?.toString();
+    zipCode = json['zip_code']?.toString();
+    area = json['area']?.toString();
+    zone = json['zone']?.toString();
+    subZone = json['sub_zone']?.toString();
+    street = json['street']?.toString();
+    houseNum = json['house_num']?.toString();
+    fullAddressDetail = json['full_address_detail']?.toString();
+    locationName = json['location_name']?.toString();
     // distance = json['distance'];
   }
 

@@ -62,11 +62,11 @@ class SplashScreenState extends State<SplashScreen>
   bool shouldGoToDashboard({
     required bool isLoggedIn,
     required String? accessToken,
-    required String? userType,
+    required String? userRole,
   }) {
     return isLoggedIn &&
         (accessToken ?? '').trim().isNotEmpty &&
-        (userType ?? '').trim().isNotEmpty;
+        (userRole == 'user' || userRole == 'driver');
   }
 
   Future<void> _navigateScreen() async {
@@ -111,13 +111,12 @@ class SplashScreenState extends State<SplashScreen>
       final secureStorage = Get.find<SecureStorageService>();
       final accessToken = await secureStorage.getAccessToken();
 
-      final userData = SStorageUtil.getUserData();
-      final userType = userData?.userType;
+      final userRole = SStorageUtil.getUserRole();
 
       final hasRestorableSession = shouldGoToDashboard(
         isLoggedIn: isLoggedIn,
         accessToken: accessToken,
-        userType: userType,
+        userRole: userRole,
       );
 
       if (hasRestorableSession) {

@@ -6,11 +6,6 @@ import '../tokens/app_sizes.dart';
 import '../tokens/app_spacing.dart';
 import 'app_theme_extensions.dart';
 
-/// Main Ramro app theme.
-///
-/// Replace your old `ThemeHelper` slowly with this file. It keeps the same
-/// orange/gray brand direction from `lib(2).zip`, but moves styling into one
-/// clean ThemeData + ThemeExtension system.
 class AppTheme {
   const AppTheme._();
 
@@ -304,13 +299,15 @@ class AppTheme {
           return 0;
         }),
         backgroundColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.disabled))
+          if (states.contains(WidgetState.disabled)) {
             return AppBrandColors.light.gray400;
+          }
           return scheme.primary;
         }),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.disabled))
+          if (states.contains(WidgetState.disabled)) {
             return AppBrandColors.light.gray600;
+          }
           return scheme.onPrimary;
         }),
         textStyle: WidgetStateProperty.all(textTheme.labelLarge),
@@ -336,13 +333,15 @@ class AppTheme {
         padding: WidgetStateProperty.all(AppSpacing.buttonPadding),
         elevation: WidgetStateProperty.all(0),
         backgroundColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.disabled))
+          if (states.contains(WidgetState.disabled)) {
             return scheme.surfaceContainerHighest;
+          }
           return AppBrandColors.light.white;
         }),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.disabled))
+          if (states.contains(WidgetState.disabled)) {
             return AppBrandColors.light.gray600;
+          }
           return scheme.primary;
         }),
         side: WidgetStateProperty.resolveWith((states) {
@@ -429,9 +428,7 @@ class AppTheme {
   }
 }
 
-/// Compatibility with your current `GetMaterialApp(theme: theme)` style.
 ThemeData get theme => AppTheme.light;
 
-/// Compatibility with old `appTheme.orangeBase` usage while migrating.
-/// Prefer `context.brand.orangeBase` in new code.
+
 AppBrandColors get appTheme => AppBrandColors.light;

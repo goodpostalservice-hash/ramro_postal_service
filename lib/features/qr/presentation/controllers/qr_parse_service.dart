@@ -21,8 +21,6 @@ class QrParseService {
 
       if (lat == null || lng == null) return null;
 
-      
-
       return QrLocationData(
         latitude: lat,
         longitude: lng,

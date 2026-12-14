@@ -2,32 +2,33 @@ import '../../domain/repositories/earning_repository.dart';
 import '../datasources/earning_remote_data_source.dart';
 import 'package:dartz/dartz.dart';
 import '../../../../core/error/failures.dart';
+import '../../../../core/error/failure_mapper.dart';
+import '../../../../core/models/data_snapshot.dart';
 import '../models/today_earning_response.dart';
 import '../models/earning_response.dart';
 
 class EarningRepositoryImpl implements EarningRepository {
   final EarningRemoteDataSource remoteDataSource;
   const EarningRepositoryImpl({required this.remoteDataSource});
+
   @override
-  Future<Either<Failure, TodayEarningResponse>> getTodayEarning() async {
+  Future<Either<Failure, DataSnapshot<TodayEarningResponse>>>
+  getTodayEarning() async {
     try {
-      final result = await remoteDataSource.getTodayEarning();
-      return Right(result);
+      return Right(
+        DataSnapshot.remote(await remoteDataSource.getTodayEarning()),
+      );
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
 
-
   @override
-  Future<Either<Failure, EarningResponse>> getEarning() async {
+  Future<Either<Failure, DataSnapshot<EarningResponse>>> getEarning() async {
     try {
-      final result = await remoteDataSource.getEarning();
-      return Right(result);
+      return Right(DataSnapshot.remote(await remoteDataSource.getEarning()));
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
-
-
 }

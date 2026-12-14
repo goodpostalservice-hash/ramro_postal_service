@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
 import 'package:ramro_postal_service/core/widgets/empty_state.dart';
+import 'package:ramro_postal_service/core/widgets/data_freshness_notice.dart';
+import 'package:ramro_postal_service/core/widgets/error_state.dart';
 import 'package:ramro_postal_service/core/widgets/header_section.dart';
 import 'package:ramro_postal_service/core/widgets/loading_state.dart';
 import 'package:ramro_postal_service/features/package/presentation/controllers/package_controller.dart';
@@ -37,31 +39,31 @@ class _CardTheme {
 
 final _themes = [
   _CardTheme(
-    background: appTheme.white,
-    priceColor: appTheme.black,
-    ctaBackground: appTheme.black,
-    ctaText: Colors.white,
-    ctaBorder: appTheme.black,
-    checkColor: const Color(0xFF16A34A),
+    background: AppBrandColors.light.white,
+    priceColor: AppBrandColors.light.gray950,
+    ctaBackground: AppBrandColors.light.gray950,
+    ctaText: AppBrandColors.light.white,
+    ctaBorder: AppBrandColors.light.gray950,
+    checkColor: AppSemanticColors.light.success,
   ),
   _CardTheme(
-    background: appTheme.white,
-    priceColor: appTheme.black,
-    ctaBackground: appTheme.black,
-    ctaText: Color(0xFF052E16),
-    ctaBorder: Color(0xFF4ADE80),
-    checkColor: Color(0xFF16A34A),
-    tagBg: Color(0xFFDCFCE7),
-    tagText: Color(0xFF166534),
+    background: AppBrandColors.light.white,
+    priceColor: AppBrandColors.light.gray950,
+    ctaBackground: AppBrandColors.light.gray950,
+    ctaText: AppBrandColors.light.white,
+    ctaBorder: AppSemanticColors.light.success,
+    checkColor: AppSemanticColors.light.success,
+    tagBg: AppSemanticColors.light.successContainer,
+    tagText: AppSemanticColors.light.onSuccessContainer,
     popularTag: 'Popular',
   ),
   _CardTheme(
-    background: appTheme.white,
-    priceColor: appTheme.black,
-    ctaBackground: appTheme.black,
-    ctaText: appTheme.white,
-    ctaBorder: appTheme.black,
-    checkColor: Color(0xFF16A34A),
+    background: AppBrandColors.light.white,
+    priceColor: AppBrandColors.light.gray950,
+    ctaBackground: AppBrandColors.light.gray950,
+    ctaText: AppBrandColors.light.white,
+    ctaBorder: AppBrandColors.light.gray950,
+    checkColor: AppSemanticColors.light.success,
   ),
 ];
 
@@ -72,12 +74,16 @@ class _PlanExtras {
 }
 
 _PlanExtras _extrasForIndex(int i, AvailablePackageModel pkg) {
+  final price = pkg.price?.trim().isNotEmpty == true ? pkg.price : '0.00';
+  final discountedPrice = pkg.discountPrice?.trim().isNotEmpty == true
+      ? pkg.discountPrice
+      : price;
   switch (i) {
     case 0:
       return _PlanExtras(
         subtitle: 'For new and growing businesses',
         features: [
-          'One-time payment of NPR ${pkg.price!}',
+          'One-time payment of NPR $price',
           'Instant account activation',
           '0% tax — fully transparent pricing',
           'Access to all basic features',
@@ -88,7 +94,7 @@ _PlanExtras _extrasForIndex(int i, AvailablePackageModel pkg) {
       return _PlanExtras(
         subtitle: 'For scaling companies',
         features: [
-          'NPR ${pkg.discountPrice} one-time — best value',
+          'NPR $discountedPrice one-time — best value',
           'Priority fraud protection',
           'Dedicated account manager',
           'Advanced analytics dashboard',
@@ -136,7 +142,7 @@ class _AvailablePackageScreenState extends State<AvailablePackageScreen> {
         statusBarColor: Colors.transparent,
       ),
       child: Scaffold(
-        backgroundColor: appTheme.gray25,
+        backgroundColor: context.brand.gray25,
         body: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -146,38 +152,65 @@ class _AvailablePackageScreenState extends State<AvailablePackageScreen> {
               HeaderSection(
                 title: 'Choose your plan',
                 subtitle: 'Swipe to compare — pick what fits best',
-                padding: getPadding(left: 24, top: 20, right: 24, bottom: 6),
+                padding: AppSpacing.only(
+                  left: AppSpacing.xxl,
+                  top: AppSpacing.xl,
+                  right: AppSpacing.xxl,
+                  bottom: AppSpacing.sm,
+                ),
                 titleStyle: theme.textTheme.titleLarge?.copyWith(
-                  color: const Color(0xFF111111),
-                  fontSize: getFontSize(22),
+                  color: context.brand.gray950,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.5,
                 ),
                 subtitleStyle: theme.textTheme.bodyMedium?.copyWith(
-                  color: const Color(0xFF888888),
-                  fontSize: getFontSize(13),
+                  color: context.brand.gray600,
                   fontWeight: FontWeight.w400,
                 ),
               ),
 
               SizedBox(height: getVerticalSize(18)),
 
+              Obx(() {
+                final snapshot = _packages.packageSnapshot.value;
+                if (snapshot?.isStale != true) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: AppSpacing.only(
+                    left: AppSpacing.xxl,
+                    right: AppSpacing.xxl,
+                    bottom: AppSpacing.md,
+                  ),
+                  child: DataFreshnessNotice(
+                    snapshot: snapshot,
+                    onRetry: _packages.getPackages,
+                  ),
+                );
+              }),
+
               Expanded(
                 child: Obx(() {
-                  if (_packages.isLoading.value) {
-                    return const LoadingState();
+                  final snapshot = _packages.packageSnapshot.value;
+                  final error = _packages.packageError.value;
+                  if (snapshot == null && error != null) {
+                    return ErrorState(
+                      title: 'Could not load packages',
+                      message: error,
+                      onRetry: _packages.getPackages,
+                    );
                   }
+                  if (snapshot == null) return const LoadingState();
 
                   final list = _packages.availablePackages;
 
                   if (list.isEmpty) {
                     return EmptyState(
                       title: 'No packages available right now.',
-                      padding: getPadding(left: 24, right: 24),
+                      padding: AppSpacing.pageHorizontalPadding,
                     );
                   }
 
-                  // keep currentPage safe when list size changes
                   if (_currentPage >= list.length) {
                     WidgetsBinding.instance.addPostFrameCallback((_) {
                       if (mounted) setState(() => _currentPage = 0);
@@ -203,13 +236,16 @@ class _AvailablePackageScreenState extends State<AvailablePackageScreen> {
                         extras: extras,
                         isActive: isActive,
                         index: i,
+                        isPackageCurrent:
+                            !snapshot.isStale &&
+                            _packages.packageError.value == null,
                       );
                     },
                   );
                 }),
               ),
 
-              SizedBox(height: getVerticalSize(16)),
+              AppSpacing.gapLg,
 
               Obx(() {
                 if (_packages.isLoading.value) return const SizedBox.shrink();
@@ -219,7 +255,7 @@ class _AvailablePackageScreenState extends State<AvailablePackageScreen> {
                 return _buildDots();
               }),
 
-              SizedBox(height: getVerticalSize(32)),
+              const SizedBox(height: AppSpacing.jumbo),
             ],
           ),
         ),
@@ -229,7 +265,10 @@ class _AvailablePackageScreenState extends State<AvailablePackageScreen> {
 
   Widget _buildAppBar() {
     return Padding(
-      padding: getPadding(left: 20, top: 14, right: 20, bottom: 14),
+      padding: AppSpacing.symmetric(
+        horizontal: AppSpacing.xl,
+        vertical: AppSpacing.md,
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -240,12 +279,10 @@ class _AvailablePackageScreenState extends State<AvailablePackageScreen> {
           Text(
             'Packages',
             style: theme.textTheme.titleMedium?.copyWith(
-              color: const Color(0xFF111111),
-              fontSize: getFontSize(16),
+              color: context.brand.gray950,
               fontWeight: FontWeight.w800,
             ),
           ),
-          _SmallIconBtn(icon: Icons.more_horiz_rounded, onTap: () {}),
         ],
       ),
     );
@@ -263,8 +300,8 @@ class _AvailablePackageScreenState extends State<AvailablePackageScreen> {
           width: active ? getHorizontalSize(20) : getHorizontalSize(6),
           height: getVerticalSize(6),
           decoration: BoxDecoration(
-            color: active ? const Color(0xFF111111) : const Color(0xFFD4D4D4),
-            borderRadius: BorderRadius.circular(getHorizontalSize(3)),
+            color: active ? context.brand.gray950 : context.brand.gray400,
+            borderRadius: AppRadius.circular(AppRadius.xs),
           ),
         );
       }),
@@ -272,16 +309,13 @@ class _AvailablePackageScreenState extends State<AvailablePackageScreen> {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  PRICING CARD
-// ─────────────────────────────────────────────────────────────────────────────
-
 class _PricingCard extends StatelessWidget {
   final AvailablePackageModel pkg;
   final _CardTheme cardTheme;
   final _PlanExtras extras;
   final bool isActive;
   final int index;
+  final bool isPackageCurrent;
 
   const _PricingCard({
     required this.pkg,
@@ -289,10 +323,21 @@ class _PricingCard extends StatelessWidget {
     required this.extras,
     required this.isActive,
     required this.index,
+    required this.isPackageCurrent,
   });
 
   @override
   Widget build(BuildContext context) {
+    final subscriptionController = Get.find<SubscriptionController>();
+    final rawPrice = pkg.price?.trim();
+    final price = rawPrice == null || rawPrice.isEmpty ? '0.00' : rawPrice;
+    final packageTitle = pkg.title?.trim();
+    final discountPrice = pkg.discountPrice?.trim();
+    final hasDiscountPrice =
+        discountPrice != null &&
+        discountPrice.isNotEmpty &&
+        discountPrice.toLowerCase() != 'null';
+
     return AnimatedScale(
       scale: isActive ? 1.0 : 0.94,
       duration: const Duration(milliseconds: 340),
@@ -308,19 +353,21 @@ class _PricingCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(getHorizontalSize(20)),
               border: Border.all(
                 color: cardTheme.popularTag != null
-                    ? const Color(0xFFBBF7D0)
-                    : const Color(0xFFE5E5E5),
+                    ? context.semantic.successContainer
+                    : context.brand.gray200,
                 width: cardTheme.popularTag != null ? 1.5 : 1,
               ),
               boxShadow: isActive
                   ? [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.07),
+                        color: Theme.of(context).colorScheme.shadow,
                         blurRadius: 30,
                         offset: const Offset(0, 10),
                       ),
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.03),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.shadow.withValues(alpha: .08),
                         blurRadius: 6,
                         offset: const Offset(0, 2),
                       ),
@@ -328,11 +375,10 @@ class _PricingCard extends StatelessWidget {
                   : [],
             ),
             child: Padding(
-              padding: getPadding(all: 24),
+              padding: AppSpacing.all(AppSpacing.xxl),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ── Title row + popular tag ──────────────────────────
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -341,10 +387,11 @@ class _PricingCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              pkg.title!,
+                              packageTitle?.isNotEmpty == true
+                                  ? packageTitle!
+                                  : 'Package',
                               style: theme.textTheme.titleMedium?.copyWith(
-                                color: const Color(0xFF111111),
-                                fontSize: getFontSize(18),
+                                color: context.brand.gray950,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: -0.2,
                               ),
@@ -353,8 +400,7 @@ class _PricingCard extends StatelessWidget {
                             Text(
                               extras.subtitle,
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: const Color(0xFF888888),
-                                fontSize: getFontSize(12),
+                                color: context.brand.gray600,
                                 fontWeight: FontWeight.w400,
                                 height: 1.4,
                               ),
@@ -403,55 +449,60 @@ class _PricingCard extends StatelessWidget {
 
                   SizedBox(height: getVerticalSize(22)),
 
-                  // ── Price ──────────────────────────────────────────────
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(
-                        'NPR',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          color: cardTheme.priceColor,
-                          fontSize: getFontSize(18),
-                          fontWeight: FontWeight.w800,
-                          height: 2.0,
+                      Padding(
+                        padding: getPadding(bottom: 5),
+                        child: Text(
+                          'NPR',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: cardTheme.priceColor,
+                            fontSize: getFontSize(17),
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                       SizedBox(width: getHorizontalSize(8)),
-                      Text(
-                        pkg.price!,
-                        style: theme.textTheme.displayMedium?.copyWith(
-                          color: cardTheme.priceColor,
-                          fontSize: getFontSize(52),
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -2,
-                          height: 1,
+                      Expanded(
+                        child: FittedBox(
+                          alignment: Alignment.bottomLeft,
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            price,
+                            maxLines: 1,
+                            style: theme.textTheme.displayMedium?.copyWith(
+                              color: cardTheme.priceColor,
+                              fontSize: getFontSize(52),
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -2,
+                              height: 1,
+                            ),
+                          ),
                         ),
                       ),
-                      SizedBox(width: getHorizontalSize(6)),
-                      Padding(
-                        padding: getPadding(bottom: 6),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (pkg.discountPrice == null)
-                              Text(
-                                'NPR ${pkg.discountPrice}',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: const Color(0xFFAAAAAA),
-                                  fontSize: getFontSize(12),
-                                  decoration: TextDecoration.lineThrough,
-                                  decorationColor: const Color(0xFFAAAAAA),
-                                ),
-                              ),
-                            Text(
-                              '/ ${pkg.packageType}',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: const Color(0xFF888888),
-                                fontSize: getFontSize(13),
-                                fontWeight: FontWeight.w400,
-                              ),
-                            ),
-                          ],
+                    ],
+                  ),
+                  SizedBox(height: getVerticalSize(6)),
+                  Wrap(
+                    spacing: getHorizontalSize(8),
+                    runSpacing: getVerticalSize(2),
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (hasDiscountPrice)
+                        Text(
+                          'NPR $discountPrice',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: context.brand.gray500,
+                            decoration: TextDecoration.lineThrough,
+                            decorationColor: context.brand.gray500,
+                          ),
+                        ),
+                      Text(
+                        '/ ${pkg.packageType ?? 'one_time'}',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: context.brand.gray600,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ],
@@ -459,27 +510,79 @@ class _PricingCard extends StatelessWidget {
 
                   SizedBox(height: getVerticalSize(22)),
 
-                  // ── CTA Button (Ramro button system, SAME visual) ───────
                   SizedBox(
                     width: double.infinity,
-                    child: _RamroCtaButton(
-                      pkg: pkg,
-                      cardTheme: cardTheme,
-                      onTap: () {
-                        final request = SubscribeRequest(package_id: pkg.id!);
-                        Get.find<SubscriptionController>().subscribePackage(
-                          request,
-                        );
-                      },
-                    ),
+                    child: Obx(() {
+                      final packageId = pkg.id;
+                      final subscription = subscriptionController
+                          .mySubscription
+                          .value
+                          ?.subscription;
+                      final subscribedPackageId =
+                          subscription?.packageId ?? subscription?.package?.id;
+                      final matchesCurrentPackage =
+                          packageId != null && subscribedPackageId == packageId;
+                      // Subscription status is the backend source of truth.
+                      // Do not override an explicit `active` state using the
+                      // local clock or a stale validUntil value.
+                      final isActive =
+                          subscription?.status?.trim().toLowerCase() ==
+                          'active';
+                      final canRenew = matchesCurrentPackage && !isActive;
+                      final isSubscribed = subscription == null
+                          ? pkg.hasSubscribed ?? false
+                          : matchesCurrentPackage && isActive;
+                      final isLoading =
+                          packageId != null &&
+                          (canRenew
+                              ? subscriptionController.isRenewing(packageId)
+                              : subscriptionController.isSubscribing(
+                                  packageId,
+                                ));
+                      final subscriptionLookupComplete =
+                          !subscriptionController.isGettingMySubscription.value;
+
+                      return _RamroCtaButton(
+                        cardTheme: cardTheme,
+                        isSubscribed: isSubscribed,
+                        isRenewal: canRenew,
+                        isLoading: isLoading,
+                        isEnabled:
+                            isPackageCurrent && subscriptionLookupComplete,
+                        onTap: () async {
+                          if (packageId == null) {
+                            Get.snackbar(
+                              'Package unavailable',
+                              'This package is missing its identifier.',
+                            );
+                            return;
+                          }
+                          final request = SubscribeRequest(
+                            packageId: packageId,
+                          );
+                          final success = canRenew
+                              ? await subscriptionController.renewSubscription(
+                                  request,
+                                )
+                              : await subscriptionController.subscribePackage(
+                                  request,
+                                );
+                          if (success) {
+                            await Get.find<PackageController>().getPackages();
+                          }
+                        },
+                      );
+                    }),
                   ),
 
                   SizedBox(height: getVerticalSize(24)),
 
-                  const Divider(height: 1, color: Color(0xFFEEEEEE)),
+                  Divider(
+                    height: AppSizes.dividerThickness,
+                    color: context.brand.gray200,
+                  ),
                   SizedBox(height: getVerticalSize(20)),
 
-                  // ── Features list ─────────────────────────────────────
                   Expanded(
                     child: ListView.separated(
                       physics: const NeverScrollableScrollPhysics(),
@@ -505,72 +608,56 @@ class _PricingCard extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  Ramro CTA BUTTON (keeps EXACT look, but routes through your button system)
-// ─────────────────────────────────────────────────────────────────────────────
-// Why this approach?
-// - Your design needs per-card colors (black / green)
-// - CustomButtonStyles usually locks to app primary colors
-// - So we keep UI exact by drawing Container exactly,
-//   but we still use Ramro fonts + sizing + behavior patterns.
-
 class _RamroCtaButton extends StatelessWidget {
-  final AvailablePackageModel pkg;
   final _CardTheme cardTheme;
   final VoidCallback onTap;
+  final bool isLoading;
+  final bool isSubscribed;
+  final bool isRenewal;
+  final bool isEnabled;
 
   const _RamroCtaButton({
-    required this.pkg,
     required this.cardTheme,
     required this.onTap,
+    required this.isLoading,
+    required this.isSubscribed,
+    required this.isRenewal,
+    required this.isEnabled,
   });
 
   @override
   Widget build(BuildContext context) {
-    final label = pkg.hasSubscribed! ? 'Subscribed' : 'Subscribe';
+    final label = isSubscribed
+        ? 'Subscribed'
+        : isRenewal
+        ? 'Renew subscription'
+        : 'Subscribe';
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(getHorizontalSize(12)),
-      onTap: onTap,
-      child: Container(
-        height: getVerticalSize(48),
-        decoration: BoxDecoration(
-          color: cardTheme.ctaBackground,
-          borderRadius: BorderRadius.circular(getHorizontalSize(12)),
-          border: Border.all(color: cardTheme.ctaBorder, width: 1.5),
-        ),
-        child: Center(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: cardTheme.ctaText,
-                  fontSize: getFontSize(15),
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.1,
-                ),
-              ),
-              if (pkg.hasSubscribed!) ...[
-                SizedBox(width: getHorizontalSize(6)),
-                Icon(
-                  Icons.verified_rounded,
-                  color: cardTheme.ctaText,
-                  size: getSize(16),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+    return AppButton(
+      label: label,
+      loadingText: isRenewal ? 'Renewing...' : 'Subscribing...',
+      isLoading: isLoading,
+      isEnabled: isEnabled && !isSubscribed,
+      onPressed: isEnabled && !isSubscribed ? onTap : null,
+      height: getVerticalSize(48),
+      borderRadius: AppRadius.lg,
+      backgroundColor: cardTheme.ctaBackground,
+      foregroundColor: context.brand.white,
+      disabledBackgroundColor: cardTheme.ctaBackground,
+      icon: isSubscribed
+          ? Icon(
+              Icons.verified_rounded,
+              color: context.brand.white,
+              size: AppSizes.iconSm,
+            )
+          : Icon(
+              isRenewal ? Icons.refresh_rounded : Icons.arrow_forward_rounded,
+              size: AppSizes.iconSm,
+              color: context.brand.white,
+            ),
     );
   }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  FEATURE ROW
-// ─────────────────────────────────────────────────────────────────────────────
 
 class _FeatureRow extends StatelessWidget {
   final String text;
@@ -582,14 +669,13 @@ class _FeatureRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(Icons.check_rounded, color: checkColor, size: getSize(16)),
-        SizedBox(width: getHorizontalSize(10)),
+        Icon(Icons.check_rounded, color: checkColor, size: AppSizes.iconSm),
+        AppSpacing.horizontalGapSm,
         Expanded(
           child: Text(
             text,
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: const Color(0xFF333333),
-              fontSize: getFontSize(13),
+              color: context.brand.gray900,
               fontWeight: FontWeight.w400,
               height: 1.45,
             ),
@@ -600,76 +686,77 @@ class _FeatureRow extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  STATUS ROW
-// ─────────────────────────────────────────────────────────────────────────────
-
 class _StatusRow extends StatelessWidget {
   final AvailablePackageModel pkg;
   const _StatusRow({required this.pkg});
 
   @override
   Widget build(BuildContext context) {
+    final isActive = pkg.status?.trim().toLowerCase() == 'active';
     return Row(
       children: [
         Container(
-          padding: getPadding(left: 10, right: 10, top: 4, bottom: 4),
+          padding: AppSpacing.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.xs,
+          ),
           decoration: BoxDecoration(
-            color: pkg.status == 'active'
-                ? const Color(0xFFDCFCE7)
-                : const Color(0xFFFEE2E2),
-            borderRadius: BorderRadius.circular(getHorizontalSize(100)),
+            color: isActive
+                ? context.semantic.successContainer
+                : context.semantic.dangerContainer,
+            borderRadius: AppRadius.chipRadius,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: getSize(5),
-                height: getSize(5),
+                width: AppSpacing.xs,
+                height: AppSpacing.xs,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: pkg.status == 'active'
-                      ? const Color(0xFF16A34A)
-                      : const Color(0xFFDC2626),
+                  color: isActive
+                      ? context.semantic.success
+                      : context.semantic.danger,
                 ),
               ),
-              SizedBox(width: getHorizontalSize(5)),
+              AppSpacing.horizontalGapXs,
               Text(
-                pkg.status == 'active' ? 'Active' : 'Inactive',
+                isActive ? 'Active' : 'Inactive',
                 style: theme.textTheme.labelLarge?.copyWith(
-                  color: pkg.status == 'active'
-                      ? const Color(0xFF166534)
-                      : const Color(0xFF991B1B),
-                  fontSize: getFontSize(11),
+                  color: isActive
+                      ? context.semantic.onSuccessContainer
+                      : context.semantic.onDangerContainer,
                   fontWeight: FontWeight.w800,
                 ),
               ),
             ],
           ),
         ),
-        if (pkg.hasSubscribed!) ...[
-          SizedBox(width: getHorizontalSize(8)),
+        if (pkg.hasSubscribed ?? false) ...[
+          AppSpacing.horizontalGapSm,
           Container(
-            padding: getPadding(left: 10, right: 10, top: 4, bottom: 4),
+            padding: AppSpacing.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.xs,
+            ),
             decoration: BoxDecoration(
-              color: const Color(0xFFFEF3C7),
-              borderRadius: BorderRadius.circular(getHorizontalSize(100)),
-              border: Border.all(color: const Color(0xFFFDE68A)),
+              color: context.semantic.warningContainer,
+              borderRadius: AppRadius.chipRadius,
+              border: Border.all(color: context.semantic.warning),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   Icons.star_rounded,
-                  size: getSize(11),
-                  color: const Color(0xFFD97706),
+                  size: AppSizes.iconXs,
+                  color: context.semantic.warning,
                 ),
-                SizedBox(width: getHorizontalSize(4)),
+                AppSpacing.horizontalGapXs,
                 Text(
                   'Subscribed',
                   style: theme.textTheme.labelLarge?.copyWith(
-                    color: const Color(0xFF92400E),
-                    fontSize: getFontSize(11),
+                    color: context.semantic.onWarningContainer,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -681,8 +768,7 @@ class _StatusRow extends StatelessWidget {
         Text(
           '${double.parse(pkg.tax ?? '0').toStringAsFixed(0)}% tax',
           style: theme.textTheme.bodySmall?.copyWith(
-            color: const Color(0xFFAAAAAA),
-            fontSize: getFontSize(11),
+            color: context.brand.gray500,
             fontWeight: FontWeight.w500,
           ),
         ),
@@ -690,10 +776,6 @@ class _StatusRow extends StatelessWidget {
     );
   }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  SMALL ICON BUTTON (uses size utils + theme fonts, same look)
-// ─────────────────────────────────────────────────────────────────────────────
 
 class _SmallIconBtn extends StatelessWidget {
   final IconData icon;
@@ -703,24 +785,24 @@ class _SmallIconBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      borderRadius: BorderRadius.circular(getHorizontalSize(12)),
+      borderRadius: AppRadius.circular(AppRadius.lg),
       onTap: onTap,
       child: Container(
-        width: getSize(40),
-        height: getSize(40),
+        width: AppSizes.avatarMd,
+        height: AppSizes.avatarMd,
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(getHorizontalSize(12)),
-          border: Border.all(color: const Color(0xFFE5E5E5)),
+          color: context.brand.white,
+          borderRadius: AppRadius.circular(AppRadius.lg),
+          border: Border.all(color: context.brand.gray200),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+              color: Theme.of(context).colorScheme.shadow,
+              blurRadius: AppSpacing.sm,
+              offset: const Offset(0, AppSpacing.xxs),
             ),
           ],
         ),
-        child: Icon(icon, color: const Color(0xFF111111), size: getSize(16)),
+        child: Icon(icon, color: context.brand.gray950, size: AppSizes.iconSm),
       ),
     );
   }

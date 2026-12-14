@@ -2,9 +2,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
 import 'package:ramro_postal_service/features/notification/presentation/pages/notification_page.dart';
+import 'package:ramro_postal_service/features/orders/presentation/pages/order_history.dart';
+import '../../../../core/storage/storage_util.dart';
 import '../../../address/presentation/pages/saved_address_screen.dart';
 import '../../../common/presentation/pages/side_menu.dart';
 import '../../../home/presentation/pages/home_map_screen.dart';
@@ -22,6 +23,7 @@ class DashboardScreenState extends State<DashboardScreen>
     with TickerProviderStateMixin {
   // bottom navigation bar
   int currentTab = 0;
+  final userType = SStorageUtil.getUserRole();
 
   void _onItemTapped(int index) {
     setState(() {
@@ -34,21 +36,15 @@ class DashboardScreenState extends State<DashboardScreen>
           currentScreen = const NotificationScreen();
           break;
         case 2:
-          currentScreen = const SavedAddressScreen();
+          currentScreen = userType == 'user'
+              ? const SavedAddressScreen()
+              : OrderHistoryScreen();
           break;
         default:
           currentScreen = const MenuScreen();
           break;
       }
     });
-  }
-
-  @override
-  void initState() {
-    super.initState();
-
-    // need permission for location
-    getPermission();
   }
 
   final PageStorageBucket bucket = PageStorageBucket();
@@ -134,7 +130,9 @@ class DashboardScreenState extends State<DashboardScreen>
                                 const SizedBox(height: AppSpacing.none),
                                 FittedBox(
                                   child: Text(
-                                    'Saved'.toUpperCase(),
+                                    userType == 'user'
+                                        ? 'Saved'.toUpperCase()
+                                        : 'Orders'.toUpperCase(),
                                     maxLines: 1,
                                     style: currentTab == 2
                                         ? CustomTextStyles.bodySmallOrange12_400
@@ -285,24 +283,4 @@ class DashboardScreenState extends State<DashboardScreen>
         )) ??
         false;
   }
-
-  Future<void> getPermission() async {
-    Map<Permission, PermissionStatus> statuses = await [
-      Permission.location,
-      Permission.storage,
-      Permission.camera,
-    ].request();
-    // _getCurrentLocation();
-  }
-
-  // _getCurrentLocation() async {
-  //   Position position = await Geolocator.getCurrentPosition(
-  //       desiredAccuracy: LocationAccuracy.high);
-
-  //   setState(() {
-  //     AppVariable.current_latitude = position.latitude;
-  //     AppVariable.current_longitude = position.longitude;
-  //   });
-  //   getCurrentLocationName(position.latitude, position.longitude);
-  // }
 }

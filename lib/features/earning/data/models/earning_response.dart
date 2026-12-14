@@ -1,35 +1,28 @@
-import 'dart:convert';
-
 import 'package:equatable/equatable.dart';
 
 class EarningResponse extends Equatable {
   final bool? success;
-  final String? earnings;
+  final double? earnings;
 
   const EarningResponse({this.success, this.earnings});
 
   factory EarningResponse.fromMap(Map<String, dynamic> data) {
     return EarningResponse(
       success: data['success'] as bool?,
-      earnings: data['earnings'] as String?,
+      earnings: _asDouble(data['earnings']),
     );
   }
 
   Map<String, dynamic> toMap() => {'success': success, 'earnings': earnings};
 
-  /// `dart:convert`
-  ///
-  /// Parses the string and returns the resulting Json object as [EarningResponse].
-  factory EarningResponse.fromJson(String data) {
-    return EarningResponse.fromMap(json.decode(data) as Map<String, dynamic>);
-  }
+  factory EarningResponse.fromJson(Map<String, dynamic> data) =>
+      EarningResponse.fromMap(data);
 
   /// `dart:convert`
   ///
-  /// Converts [EarningResponse] to a JSON string.
-  String toJson() => json.encode(toMap());
+  Map<String, dynamic> toJson() => toMap();
 
-  EarningResponse copyWith({bool? success, String? earnings}) {
+  EarningResponse copyWith({bool? success, double? earnings}) {
     return EarningResponse(
       success: success ?? this.success,
       earnings: earnings ?? this.earnings,
@@ -41,4 +34,10 @@ class EarningResponse extends Equatable {
 
   @override
   List<Object?> get props => [success, earnings];
+}
+
+double? _asDouble(dynamic value) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value.trim());
+  return null;
 }

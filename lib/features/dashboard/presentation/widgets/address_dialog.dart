@@ -16,7 +16,7 @@ Future<void> showAddressDetailsDialog(
   BuildContext context, {
   String? address,
   String? addressSubtitle,
-  required Widget mapPreview, // pass your Static Map/Image here
+  required Widget mapPreview,
   required VoidCallback onGetDirection,
   required VoidCallback onPlaceOrder,
   required LatLng destinationLocation,
@@ -24,12 +24,14 @@ Future<void> showAddressDetailsDialog(
 }) {
   final driverController = Get.find<HomeController>();
   final locationNameController = Get.find<CommonController>();
-  final hasAddress = address != null && address.trim().isNotEmpty;
+  final normalizedAddress = address?.trim() ?? '';
+  final hasAddress =
+      normalizedAddress.isNotEmpty && !_isCoordinateOnly(normalizedAddress);
 
   if (hasAddress) {
     driverController.setDestination(
       coordinates: destinationLocation,
-      name: splitCoordinateString(address),
+      name: splitCoordinateString(normalizedAddress),
       subtitle: addressSubtitle ?? '',
     );
   } else {
@@ -38,7 +40,11 @@ Future<void> showAddressDetailsDialog(
       latitude: destinationLocation.latitude.toString(),
       longitude: destinationLocation.longitude.toString(),
     );
-    locationNameController.getLocationName(request);
+    locationNameController.getLocationName(
+      request,
+      showFailure: false,
+      fallbackToGoogle: true,
+    );
   }
 
   return showGeneralDialog(
@@ -55,7 +61,7 @@ Future<void> showAddressDetailsDialog(
         child: Opacity(
           opacity: curved.value,
           child: _AddressDetailsCard(
-            address: hasAddress ? address : '',
+            address: hasAddress ? normalizedAddress : '',
             destinationLocation: destinationLocation,
             mapPreview: mapPreview,
             onGetDirection: onGetDirection,
@@ -66,6 +72,23 @@ Future<void> showAddressDetailsDialog(
       );
     },
   );
+}
+
+bool _isCoordinateOnly(String value) {
+  final normalized = value
+      .replaceFirst(RegExp(r'^LatLng\s*\('), '')
+      .replaceFirst(RegExp(r'\)\s*$'), '');
+  final parts = normalized.split(',').map((part) => part.trim()).toList();
+  if (parts.length != 2) return false;
+
+  final latitude = double.tryParse(parts.first);
+  final longitude = double.tryParse(parts.last);
+  return latitude != null &&
+      longitude != null &&
+      latitude >= -90 &&
+      latitude <= 90 &&
+      longitude >= -180 &&
+      longitude <= 180;
 }
 
 class _AddressDetailsCard extends StatelessWidget {
@@ -107,14 +130,13 @@ class _AddressDetailsCard extends StatelessWidget {
                     blurRadius: 30,
                     spreadRadius: 0,
                     offset: Offset(0, 10),
-                    color: Color(0x1A000000), // subtle shadow
+                    color: Color(0x1A000000),
                   ),
                 ],
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Header: icon + title + close
                   Row(
                     children: [
                       Container(
@@ -158,7 +180,6 @@ class _AddressDetailsCard extends StatelessWidget {
                     ],
                   ),
 
-                  // Address text
                   Obx(() {
                     final value =
                         Get.find<HomeController>().myDestinationName.value;
@@ -183,7 +204,7 @@ class _AddressDetailsCard extends StatelessWidget {
                     );
                   }),
                   const SizedBox(height: 8.0),
-                  // Map preview (rounded)
+
                   ClipRRect(
                     borderRadius: BorderRadius.circular(14),
                     child: AspectRatio(
@@ -227,17 +248,6 @@ class _AddressDetailsCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // const SizedBox(height: 14),
-
-                  // SizedBox(
-                  //   width: double.infinity,
-                  //   height: 42,
-                  //   child: AppButton(
-                  //     label: 'Place Order',
-                  //     onPressed: onPlaceOrder,
-                  //     icon: SvgPicture.asset(Assets.navigation),
-                  //   ),
-                  // ),
                 ],
               ),
             ),

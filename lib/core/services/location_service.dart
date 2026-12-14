@@ -27,7 +27,9 @@ class LocationService {
 
   static Future<LatLng> getCurrentLocation() async {
     final position = await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.bestForNavigation,
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.bestForNavigation,
+      ),
     ).timeout(const Duration(seconds: 10));
     return LatLng(position.latitude, position.longitude);
   }
@@ -36,14 +38,5 @@ class LocationService {
     final permitted = await handlePermission();
     if (!permitted) return null;
     return getCurrentLocation();
-  }
-
-  static Stream<Position> locationStream() {
-    return Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.bestForNavigation,
-        distanceFilter: 2,
-      ),
-    );
   }
 }

@@ -74,7 +74,10 @@ class AppSpacing {
 
   static EdgeInsets all(double value) => EdgeInsets.all(value);
 
-  static EdgeInsets symmetric({double horizontal = none, double vertical = none}) {
+  static EdgeInsets symmetric({
+    double horizontal = none,
+    double vertical = none,
+  }) {
     return EdgeInsets.symmetric(horizontal: horizontal, vertical: vertical);
   }
 
@@ -84,11 +87,6 @@ class AppSpacing {
     double right = none,
     double bottom = none,
   }) {
-    return EdgeInsets.only(
-      left: left,
-      top: top,
-      right: right,
-      bottom: bottom,
-    );
+    return EdgeInsets.only(left: left, top: top, right: right, bottom: bottom);
   }
 }

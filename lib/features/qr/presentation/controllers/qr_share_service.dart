@@ -17,7 +17,6 @@ class QrShareService {
   static const _canvasWidth = 800.0;
   static const _canvasHeight = 1000.0;
   static const _qrSize = 700.0;
-  static const _qrTop = 165.0;
 
   /// Generates a QR card from text data, overlays a logo, adds a caption, and shares it.
   Future<void> shareQrCardWithLogoAndCaption({

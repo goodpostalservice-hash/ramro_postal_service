@@ -15,10 +15,12 @@ class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
     final response = await apiClient.get(
       ApiConstant.wallet,
       needToken: true,
+      checkConnectivity: true,
+      maxRetries: 1,
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 12),
     );
 
     return UserWallet.fromJson(response.data);
   }
-
-
 }

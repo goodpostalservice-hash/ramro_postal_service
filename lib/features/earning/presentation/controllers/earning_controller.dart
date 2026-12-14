@@ -1,4 +1,5 @@
 import 'package:get/get.dart';
+import '../../../../core/models/data_snapshot.dart';
 import '../../../../core/usecases/usecase.dart';
 import '../../data/models/earning_response.dart';
 import '../../data/models/today_earning_response.dart';
@@ -20,55 +21,62 @@ class EarningController extends GetxController {
   });
 
   final isLoading = false.obs;
-  var todayEarningResult = TodayEarningResponse().obs;
-  var totalEarningResult = EarningResponse().obs;
+  final todayEarningSnapshot = Rxn<DataSnapshot<TodayEarningResponse>>();
+  final totalEarningSnapshot = Rxn<DataSnapshot<EarningResponse>>();
+  final errorMessage = RxnString();
+  final todayError = RxnString();
+  final totalError = RxnString();
+
+  TodayEarningResponse get todayEarningResult =>
+      todayEarningSnapshot.value?.data ?? const TodayEarningResponse();
+  EarningResponse get totalEarningResult =>
+      totalEarningSnapshot.value?.data ?? const EarningResponse();
+  double get todayEarnings => todayEarningResult.todayEarnings ?? 0.0;
+  double get totalEarnings => totalEarningResult.earnings ?? 0.0;
+  bool get hasEarningsData =>
+      todayEarningSnapshot.value != null || totalEarningSnapshot.value != null;
 
   @override
   void onReady() {
     super.onReady();
-    getTodayEarning();
-    getEarning();
+    loadEarnings();
   }
 
   // API_METHODS_START
   // API_METHODS_END
-  Future<void> getTodayEarning() async {
+  Future<void> loadEarnings() async {
     try {
       isLoading.value = true;
+      errorMessage.value = null;
+      todayError.value = null;
+      totalError.value = null;
 
-      final result = await getTodayEarningUseCase(const NoParams());
+      // Start both independent requests together while maintaining one page
+      // loading lifecycle.
+      final todayFuture = getTodayEarningUseCase(const NoParams());
+      final totalFuture = getEarningUseCase(const NoParams());
+      final todayResult = await todayFuture;
+      final totalResult = await totalFuture;
 
-      result.fold(
+      todayResult.fold(
         (failure) {
-          Get.snackbar('Error', failure.message);
+          todayError.value = failure.message;
         },
-        (response) {
-          todayEarningResult.value = response;
+        (snapshot) {
+          todayEarningSnapshot.value = snapshot;
         },
       );
-    } catch (e) {
-      Get.snackbar('Error', e.toString());
-    } finally {
-      isLoading.value = false;
-    }
-  }
-
-  Future<void> getEarning() async {
-    try {
-      isLoading.value = true;
-
-      final result = await getEarningUseCase(const NoParams());
-
-      result.fold(
+      totalResult.fold(
         (failure) {
-          Get.snackbar('Error', failure.message);
+          totalError.value = failure.message;
         },
-        (response) {
-          totalEarningResult.value = response;
+        (snapshot) {
+          totalEarningSnapshot.value = snapshot;
         },
       );
-    } catch (e) {
-      Get.snackbar('Error', e.toString());
+      errorMessage.value = todayError.value ?? totalError.value;
+    } catch (error) {
+      errorMessage.value = error.toString();
     } finally {
       isLoading.value = false;
     }

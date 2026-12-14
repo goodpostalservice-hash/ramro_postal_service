@@ -1,4 +1,6 @@
 import 'package:get/get.dart';
+import 'package:ramro_postal_service/core/constants/app_exports.dart';
+import '../../../../core/models/data_snapshot.dart';
 import '../../../../core/usecases/usecase.dart';
 import '../../data/models/user_wallet.dart';
 import '../../domain/usecases/get_wallet_usecase.dart';
@@ -16,7 +18,11 @@ class WalletController extends GetxController {
   });
 
   final isLoading = false.obs;
-  var walletResult = UserWallet().obs;
+  final walletSnapshot = Rxn<DataSnapshot<UserWallet>>();
+  final errorMessage = RxnString();
+
+  UserWallet? get walletResult => walletSnapshot.value?.data;
+
   @override
   void onReady() {
     super.onReady();
@@ -29,21 +35,32 @@ class WalletController extends GetxController {
   Future<void> getWallet() async {
     try {
       isLoading.value = true;
+      errorMessage.value = null;
 
       final result = await getWalletUseCase(const NoParams());
 
       result.fold(
         (failure) {
-          Get.snackbar('Error', failure.message);
+          _recordLoadFailure(failure.message);
         },
-        (response) {
-          walletResult.value = response;
+        (snapshot) {
+          walletSnapshot.value = snapshot;
         },
       );
     } catch (e) {
-      Get.snackbar('Error', e.toString());
+      _recordLoadFailure(e.toString());
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  void _recordLoadFailure(String message) {
+    errorMessage.value = message;
+    final snapshot = walletSnapshot.value;
+    if (snapshot != null) {
+      walletSnapshot.value = snapshot.asStale();
+      AppSnackbar.error(message, title: 'Error');
+
     }
   }
 }

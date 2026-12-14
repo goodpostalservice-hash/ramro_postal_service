@@ -5,6 +5,8 @@ import '../../domain/repositories/address_repository.dart';
 import '../datasources/address_remote_data_source.dart';
 import 'package:dartz/dartz.dart';
 import '../../../../core/error/failures.dart';
+import '../../../../core/error/failure_mapper.dart';
+import '../../../../core/models/data_snapshot.dart';
 import '../models/saved_address_response.dart';
 import '../models/save_address_request.dart';
 
@@ -12,12 +14,14 @@ class AddressRepositoryImpl implements AddressRepository {
   final AddressRemoteDataSource remoteDataSource;
   const AddressRepositoryImpl({required this.remoteDataSource});
   @override
-  Future<Either<Failure, SavedAddressResponse>> getsavedaddress() async {
+  Future<Either<Failure, DataSnapshot<SavedAddressResponse>>> getsavedaddress({
+    bool forceRefresh = false,
+  }) async {
     try {
       final result = await remoteDataSource.getsavedaddress();
-      return Right(result);
+      return Right(DataSnapshot.remote(result));
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
 
@@ -29,7 +33,7 @@ class AddressRepositoryImpl implements AddressRepository {
       final result = await remoteDataSource.saveAddress(request);
       return Right(result);
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
 
@@ -41,7 +45,7 @@ class AddressRepositoryImpl implements AddressRepository {
       final result = await remoteDataSource.addMissingPlace(request);
       return Right(result);
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
 
@@ -51,7 +55,7 @@ class AddressRepositoryImpl implements AddressRepository {
       final result = await remoteDataSource.deleteSavedAddress(id);
       return Right(result);
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
 }

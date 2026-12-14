@@ -179,9 +179,7 @@ class _KVRow extends StatelessWidget {
         ),
         Expanded(
           child: Text(
-            (kv.value != null && kv.value!.trim().isNotEmpty)
-                ? kv.value!
-                : '—',
+            (kv.value != null && kv.value!.trim().isNotEmpty) ? kv.value! : '—',
             style: CustomTextStyles.bodyMediumBlack14_400.copyWith(
               color: appTheme.gray700,
               fontSize: getFontSize(14),

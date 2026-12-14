@@ -22,8 +22,8 @@ if (dotenvFile.exists()) {
 val googleMapsApiKey = dotenvProperties.getProperty("GOOGLE_MAP_API_KEY")
     ?: error("GOOGLE_MAP_API_KEY is missing from the project .env file")
 
-val mapboxKey = dotenvProperties.getProperty("MAPBOX_KEY")
-    ?: error("MAPBOX_KEY is missing from the project .env file")
+val mapboxKey = dotenvProperties.getProperty("MAPBOX_DOWNLOADS_TOKEN")
+    ?: error("MAPBOX_DOWNLOADS_TOKEN is missing from the project .env file")
 
 android {
     namespace = "com.gps.ramro_postal_service"
@@ -40,10 +40,11 @@ android {
     }
     packaging {
         jniLibs {
+            // Mapbox ships large native libraries. Compress them in universal
+            // APKs; the vendored NDK 27 artifacts retain 16 KB page support.
             useLegacyPackaging = true
         }
     }
-
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.gps.ramro_postal_service"

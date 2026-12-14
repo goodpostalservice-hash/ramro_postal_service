@@ -45,7 +45,6 @@ class ShowSearchOnMapBinding extends Bindings {
       () => QrRemoteDataSourceImpl(apiClient: Get.find<ApiClient>()),
       fenix: true,
     );
-
     Get.lazyPut<QrRepository>(
       () => QrRepositoryImpl(remoteDataSource: Get.find<QrRemoteDataSource>()),
       fenix: true,

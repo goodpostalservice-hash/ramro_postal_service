@@ -5,12 +5,15 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
+import 'package:ramro_postal_service/core/constants/address_split.dart';
 import 'package:ramro_postal_service/core/widgets/action_buttons.dart';
 import 'package:ramro_postal_service/core/widgets/empty_state.dart';
 import 'package:ramro_postal_service/core/widgets/info_card.dart';
 
 import '../../../../core/storage/storage_util.dart';
-import '../../../common/presentation/controllers/common_controller.dart';
+import '../../../common/domain/services/location_details_resolver.dart';
+import '../../../profile/presentation/bindings/profile_binding.dart';
+import '../../../profile/presentation/controllers/profile_controller.dart';
 import '../../../search/data/models/search_response.dart';
 import '../../../search/presentation/bindings/search_binding.dart';
 import '../../../search/presentation/bindings/show_search_on_map_binding.dart';
@@ -36,18 +39,28 @@ class _QRScannerPageState extends State<QRScannerPage>
 
   late final QrScanController _controller;
   late final QrController _qrController;
+  late final bool _isDriver;
+  ProfileController? _profileController;
 
   @override
   void initState() {
     super.initState();
     _controller = QrScanController(
-      locationController: Get.find<CommonController>(),
+      locationDetailsResolver: Get.find<LocationDetailsResolver>(),
     );
 
     if (!Get.isRegistered<QrController>()) {
       QrBinding().dependencies();
     }
     _qrController = Get.find<QrController>();
+
+    _isDriver = SStorageUtil.getUserRole() == 'driver';
+    if (_isDriver) {
+      if (!Get.isRegistered<ProfileController>()) {
+        ProfileBinding().dependencies();
+      }
+      _profileController = Get.find<ProfileController>();
+    }
 
     WidgetsBinding.instance.addObserver(this);
     _requestCameraPermission();
@@ -121,6 +134,7 @@ class _QRScannerPageState extends State<QRScannerPage>
     }
     Get.to(
       () => ShowSearchOnMapScreen(
+        addressId: addressData?.id,
         latitude: data.latitude,
         longitude: data.longitude,
         address:
@@ -149,12 +163,17 @@ class _QRScannerPageState extends State<QRScannerPage>
       _showMessage('Selected address is missing coordinates');
       return;
     }
+    final userType = SStorageUtil.getUserRole();
+    if (userType == null || userType.isEmpty) {
+      _showMessage('Your session is unavailable. Please sign in again.');
+      return;
+    }
 
     final request = GenerateQrRequest(
       destinationLatitude: latitude,
       destinationLognitude: longitude,
       isStaticRoute: 0,
-      userType: SStorageUtil.getUserData()!.userType!,
+      userType: userType,
       auth: '1',
       label: 'home',
       fullAddress: address.isNotEmpty ? address : result.locationName,
@@ -195,16 +214,30 @@ class _QRScannerPageState extends State<QRScannerPage>
   }
 
   Widget _buildResult(String scannedCode) {
+    final qrLocation = _controller.qrLocationData;
+    final addressData = _controller.scannedAddress?.data;
+    final hasStructuredPostalParts = [
+      addressData?.houseNum,
+      addressData?.street,
+      addressData?.subZone,
+      addressData?.zone,
+      addressData?.area,
+      addressData?.zipCode,
+    ].any((part) => part?.trim().isNotEmpty ?? false);
+
     return QrResultWidget(
       scannedCode: scannedCode,
       scannedAddress:
-          _controller.scannedAddress?.data?.fullAddressDetail ??
-          _controller.scannedAddress?.data?.locationName ??
+          addressData?.fullAddressDetail ??
+          addressData?.locationName ??
           'Address not found',
       isGettingAddress: _controller.isGettingAddress,
       onShowInMap: _showInMap,
       onSearchingTap: () => Navigator.pop(context),
       onScanAgain: _controller.resetScanner,
+      expectedLatitude: qrLocation?.latitude,
+      expectedLongitude: qrLocation?.longitude,
+      hasStructuredPostalParts: hasStructuredPostalParts,
     );
   }
 
@@ -227,30 +260,7 @@ class _QRScannerPageState extends State<QRScannerPage>
             padding: AppSpacing.pageHorizontalPadding,
             child: _controller.isScanning
                 ? _buildCameraPanel()
-                : Obx(() {
-                    final homeQr = _qrController.homeQr;
-                    final isLoading =
-                        _qrController.isLoading.value ||
-                        _qrController.isBottomPanelLoading.value;
-
-                    if (isLoading && homeQr == null) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-
-                    return ShareLocationSection(
-                      address: homeQr?.fullAddress,
-                      qrPath: homeQr?.qrcodePath,
-                      onAddAddressTap: () async {
-                        final result = await Get.to(
-                          () => const GoogleSearchScreen(pickAddress: true),
-                          binding: SearchBinding(),
-                        );
-                        if (result is SearchAddress) {
-                          await _generateQrForSelectedAddress(result);
-                        }
-                      },
-                    );
-                  }),
+                : _buildShareLocationPanel(),
           ),
         ),
         if (_controller.isScanning)
@@ -269,6 +279,52 @@ class _QRScannerPageState extends State<QRScannerPage>
         AppSpacing.gapLg,
       ],
     );
+  }
+
+  Widget _buildShareLocationPanel() {
+    return Obx(() {
+      if (_isDriver) {
+        final profileController = _profileController!;
+        final profile = profileController.resultList.value;
+        final isLoading = profileController.isLoading.value;
+
+        if (isLoading && profileController.profileSnapshot.value == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        return ShareLocationSection(
+          address: profile.address,
+          qrPath: profile.addressQrPath,
+          latitude: profile.currentLatitude,
+          longitude: profile.currentLongitude,
+        );
+      }
+
+      final homeQr = _qrController.homeQr;
+      final isLoading =
+          _qrController.isLoading.value ||
+          _qrController.isBottomPanelLoading.value;
+
+      if (isLoading && homeQr == null) {
+        return const Center(child: CircularProgressIndicator());
+      }
+
+      return ShareLocationSection(
+        address: homeQr?.fullAddress,
+        qrPath: homeQr?.qrcodePath,
+        latitude: homeQr?.destinationLatitude,
+        longitude: homeQr?.destinationLongitude,
+        onAddAddressTap: () async {
+          final result = await Get.to(
+            () => const GoogleSearchScreen(pickAddress: true),
+            binding: SearchBinding(),
+          );
+          if (result is SearchAddress) {
+            await _generateQrForSelectedAddress(result);
+          }
+        },
+      );
+    });
   }
 
   Widget _buildCameraPanel() {
@@ -430,15 +486,19 @@ class ShareLocationSection extends StatelessWidget {
     super.key,
     this.address,
     this.qrPath,
+    this.latitude,
+    this.longitude,
     this.cityLine = 'Kathmandu, Nepal',
-    required this.onAddAddressTap,
+    this.onAddAddressTap,
     this.shareService = const QrShareService(),
   });
 
   final String? address;
   final String? qrPath;
+  final String? latitude;
+  final String? longitude;
   final String cityLine;
-  final VoidCallback onAddAddressTap;
+  final VoidCallback? onAddAddressTap;
   final QrShareService shareService;
 
   static const _qrBaseUrl = 'https://ramropostalservice.com';
@@ -448,7 +508,11 @@ class ShareLocationSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final safeAddress = address?.trim() ?? '';
+    final safeAddress = formatAddressForDisplay(
+      address,
+      expectedLatitude: double.tryParse(latitude?.trim() ?? ''),
+      expectedLongitude: double.tryParse(longitude?.trim() ?? ''),
+    );
 
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 16),
@@ -556,17 +620,19 @@ class ShareLocationSection extends StatelessWidget {
   }
 
   Widget _buildEmptyState(BuildContext context) {
+    final canAddAddress = onAddAddressTap != null;
     return InfoCard(
       width: double.maxFinite,
       padding: getPadding(left: 20, right: 20, top: 28, bottom: 28),
       border: Border.all(color: appTheme.gray200, width: 1),
       boxShadow: const [],
       child: EmptyState(
-        title: 'No Address Added',
-        message:
-            'Add your delivery or pickup address to generate your QR code and share your location easily.',
+        title: canAddAddress ? 'No Address Added' : 'QR code unavailable',
+        message: canAddAddress
+            ? 'Add your delivery or pickup address to generate your QR code and share your location easily.'
+            : 'Your address QR code is not available yet.',
         icon: Icons.location_off_outlined,
-        actionLabel: 'Add Address',
+        actionLabel: canAddAddress ? 'Add Address' : null,
         onAction: onAddAddressTap,
       ),
     );

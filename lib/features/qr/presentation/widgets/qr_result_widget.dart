@@ -12,6 +12,9 @@ class QrResultWidget extends StatelessWidget {
     required this.onShowInMap,
     required this.onScanAgain,
     required this.onSearchingTap,
+    this.expectedLatitude,
+    this.expectedLongitude,
+    this.hasStructuredPostalParts = false,
   });
 
   final String scannedCode;
@@ -20,12 +23,20 @@ class QrResultWidget extends StatelessWidget {
   final VoidCallback? onShowInMap;
   final VoidCallback onScanAgain;
   final VoidCallback onSearchingTap;
+  final double? expectedLatitude;
+  final double? expectedLongitude;
+  final bool hasStructuredPostalParts;
 
   @override
   Widget build(BuildContext context) {
     final addressText = isGettingAddress
         ? 'Getting address...'
-        : splitCoordinateString(scannedAddress ?? 'Address not found');
+        : formatAddressForDisplay(
+            scannedAddress ?? 'Address not found',
+            expectedLatitude: expectedLatitude,
+            expectedLongitude: expectedLongitude,
+            hasStructuredPostalParts: hasStructuredPostalParts,
+          );
 
     return Center(
       child: SingleChildScrollView(

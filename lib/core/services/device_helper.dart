@@ -2,11 +2,9 @@ import 'dart:io';
 
 import 'package:android_id/android_id.dart';
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:get/get.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
-
 
 class DeviceHelper {
   static final DeviceInfoPlugin _deviceInfo = DeviceInfoPlugin();
@@ -60,7 +58,7 @@ class DeviceHelper {
 
     if (Platform.isAndroid) {
       final androidInfo = await _deviceInfo.androidInfo;
- 
+
       return {
         'device_id': deviceId,
         'device_type': 'android',

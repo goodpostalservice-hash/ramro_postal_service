@@ -1,10 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Ramro brand color tokens.
-///
-/// These values are based on the existing `PrimaryColors` from
-/// `core/themes/theme_helper.dart`, but moved into ThemeExtension so screens
-/// can read them from `Theme.of(context)` instead of global hardcoded values.
 @immutable
 class AppBrandColors extends ThemeExtension<AppBrandColors> {
   const AppBrandColors({
@@ -245,9 +240,7 @@ class AppBrandColors extends ThemeExtension<AppBrandColors> {
   }
 }
 
-/// Semantic status colors.
-///
-/// Use these instead of hardcoding green, yellow, red, or blue in feature files.
+
 @immutable
 class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   const AppSemanticColors({
@@ -353,11 +346,17 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       success: lerpColor(success, other.success),
       onSuccess: lerpColor(onSuccess, other.onSuccess),
       successContainer: lerpColor(successContainer, other.successContainer),
-      onSuccessContainer: lerpColor(onSuccessContainer, other.onSuccessContainer),
+      onSuccessContainer: lerpColor(
+        onSuccessContainer,
+        other.onSuccessContainer,
+      ),
       warning: lerpColor(warning, other.warning),
       onWarning: lerpColor(onWarning, other.onWarning),
       warningContainer: lerpColor(warningContainer, other.warningContainer),
-      onWarningContainer: lerpColor(onWarningContainer, other.onWarningContainer),
+      onWarningContainer: lerpColor(
+        onWarningContainer,
+        other.onWarningContainer,
+      ),
       info: lerpColor(info, other.info),
       onInfo: lerpColor(onInfo, other.onInfo),
       infoContainer: lerpColor(infoContainer, other.infoContainer),
@@ -370,10 +369,7 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   }
 }
 
-/// Map-specific colors.
-///
-/// Keep these here so map marker, route, pickup, and destination colors do not
-/// become hardcoded inside map screens.
+
 @immutable
 class AppMapColors extends ThemeExtension<AppMapColors> {
   const AppMapColors({

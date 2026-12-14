@@ -3,15 +3,13 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../common/data/models/location_data_response.dart';
-import '../../../common/data/models/location_name_request.dart';
-import '../../../common/presentation/controllers/common_controller.dart';
-import '../../../home/data/models/map_data_response.dart';
+import '../../../common/domain/services/location_details_resolver.dart';
 import 'qr_parse_service.dart';
 import 'qr_permission_service.dart';
 
 class QrScanController extends ChangeNotifier {
   QrScanController({
-    required this.locationController,
+    required this.locationDetailsResolver,
     QrParseService parseService = const QrParseService(),
     QrPermissionService permissionService = const QrPermissionService(),
     ImagePicker? imagePicker,
@@ -27,7 +25,7 @@ class QrScanController extends ChangeNotifier {
              torchEnabled: false,
            );
 
-  final CommonController locationController;
+  final LocationDetailsResolver locationDetailsResolver;
   final QrParseService _parseService;
   final QrPermissionService _permissionService;
   final ImagePicker _picker;
@@ -147,15 +145,15 @@ class QrScanController extends ChangeNotifier {
     scannedAddress = null;
     notifyListeners();
 
-    final locReq = LocationNameRequest(
-      latitude: data.latitude.toString(),
-      longitude: data.longitude.toString(),
-    );
-    final address = await locationController.getLocationName(locReq);
-
-    scannedAddress = address;
-    isGettingAddress = false;
-    notifyListeners();
+    try {
+      scannedAddress = await locationDetailsResolver.resolve(
+        latitude: data.latitude,
+        longitude: data.longitude,
+      );
+    } finally {
+      isGettingAddress = false;
+      notifyListeners();
+    }
   }
 
   @override

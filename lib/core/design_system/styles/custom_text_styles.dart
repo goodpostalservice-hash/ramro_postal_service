@@ -92,9 +92,4 @@ extension on TextStyle {
   TextStyle get sFProDisplay {
     return copyWith(fontFamily: 'SF Pro Display');
   }
-
-  TextStyle get sFProText {
-    return copyWith(fontFamily: 'SF Pro Text');
-  }
 }
- 

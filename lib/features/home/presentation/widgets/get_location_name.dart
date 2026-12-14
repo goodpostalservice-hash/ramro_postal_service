@@ -1,14 +1,31 @@
 import 'package:dio/dio.dart';
+import 'package:ramro_postal_service/core/constants/app_constants.dart';
 
 Future<String> getGoogleLocationName(double latitude, double longitude) async {
-  var dio = Dio();
+  final dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 12),
+    ),
+  );
   try {
-    final uri =
-        "https://maps.googleapis.com/maps/api/geocode/json?latlng=$latitude,$longitude&result_type=street_address&location_type=ROOFTOP&key=AIzaSyApJbrw1zZAbrJCz4Zrv4K_pZnjSpETvuA";
-    print(uri);
-    var googleResponse = await dio.get(uri, options: Options(headers: {}));
-    // final responseData = await json.decode(googleResponse.data)  ;
-    return googleResponse.data['results'][0]['formatted_address'];
+    final googleResponse = await dio.get<Map<String, dynamic>>(
+      'https://maps.googleapis.com/maps/api/geocode/json',
+      queryParameters: {
+        'latlng': '$latitude,$longitude',
+        'key': AppConstant.googleMapAPI,
+      },
+      options: Options(headers: const {}),
+    );
+    final results = googleResponse.data?['results'];
+    if (results is! List || results.isEmpty) return 'Unknown address';
+
+    final firstResult = results.first;
+    if (firstResult is! Map) return 'Unknown address';
+    return firstResult['formatted_address']?.toString().trim().isNotEmpty ==
+            true
+        ? firstResult['formatted_address'].toString().trim()
+        : 'Unknown address';
   } catch (e) {
     return "Unknown address";
   }

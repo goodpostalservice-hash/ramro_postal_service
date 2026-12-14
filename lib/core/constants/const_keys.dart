@@ -7,4 +7,6 @@ class SConstKeys {
   static const longitude = 'longitude';
   static const fcmToken = 'fcm_token';
   static const String userData = "userData";
+  static const String userRole = 'userRole';
+  static const String profileCachePrefix = 'profile_cache_v1:';
 }

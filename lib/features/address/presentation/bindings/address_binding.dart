@@ -15,6 +15,10 @@ import '../../../home/domain/repositories/home_repository.dart';
 import '../../../home/domain/usecases/get_map_data_usecase.dart';
 
 class AddressBinding extends Bindings {
+  AddressBinding({this.loadSavedAddressesOnInit = true});
+
+  final bool loadSavedAddressesOnInit;
+
   @override
   void dependencies() {
     Get.lazyPut<AddressRemoteDataSource>(
@@ -74,6 +78,7 @@ class AddressBinding extends Bindings {
         addMissingPlaceUseCase: Get.find<AddMissingPlaceUseCase>(),
         deleteSavedAddressUseCase: Get.find<DeleteSavedAddressUseCase>(),
         getMapDataUseCase: Get.find<GetMapDataUseCase>(),
+        loadSavedAddressesOnInit: loadSavedAddressesOnInit,
         // CONTROLLER_USECASES_END
       ),
     );

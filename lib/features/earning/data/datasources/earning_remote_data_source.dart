@@ -17,21 +17,37 @@ class EarningRemoteDataSourceImpl implements EarningRemoteDataSource {
     final response = await apiClient.get(
       ApiConstant.todayEarning,
       needToken: true,
+      checkConnectivity: true,
+      maxRetries: 1,
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 12),
     );
 
-    return TodayEarningResponse.fromJson(response.data);
+    return TodayEarningResponse.fromJson(
+      _responseMap(response.data, endpoint: ApiConstant.todayEarning),
+    );
   }
-
 
   @override
   Future<EarningResponse> getEarning() async {
     final response = await apiClient.get(
       ApiConstant.earning,
       needToken: true,
+      checkConnectivity: true,
+      maxRetries: 1,
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 12),
     );
 
-    return EarningResponse.fromJson(response.data);
+    return EarningResponse.fromJson(
+      _responseMap(response.data, endpoint: ApiConstant.earning),
+    );
   }
+}
 
-
+Map<String, dynamic> _responseMap(dynamic data, {required String endpoint}) {
+  if (data is Map) return Map<String, dynamic>.from(data);
+  throw FormatException(
+    'Expected a JSON object from $endpoint, received ${data.runtimeType}',
+  );
 }

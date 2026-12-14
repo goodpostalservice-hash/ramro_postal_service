@@ -5,76 +5,14 @@ import 'package:ramro_postal_service/core/constants/app_exports.dart';
 import 'package:ramro_postal_service/core/widgets/custom_app_widget.dart';
 import 'package:ramro_postal_service/core/widgets/empty_state.dart';
 import 'package:ramro_postal_service/core/widgets/info_card.dart';
-import 'package:ramro_postal_service/routes/app_routes.dart';
 
 import '../../data/models/available_order_response.dart';
+import '../controllers/available_order_controller.dart';
 
-final List<AvailableOrderResponse> sampleOrders = [
-  AvailableOrderResponse(
-    id: 1,
-    orderUuid: 'ORD-698C7E96F4231',
-    userId: 1,
-    receiverName: 'Test',
-    receiverPhone: '9898',
-    totalAmount: '40.00',
-    payeer: 'sender',
-    senderLongitude: '85.2980',
-    senderLatitude: '27.6850',
-    senderCoordinates: '27.6850,85.2980',
-    receiverLongitude: '27.7007',
-    receiverLatitude: '85.3120',
-    receiverCoordinates: '27.7007,85.3120',
-    paymentMethod: 'cash',
-    paymentStatus: 'pending',
-    deliveryType: 'standard',
-    deliveryScope: 'inside_city',
-    orderPriority: 'normal',
-    fragileHandling: 'no',
-    vehicleType: 'bike',
-    trackingNumber: 'TRK-698C7E96F4234',
-    discountAmount: '0.00',
-    taxAmount: '0.00',
-    deliveryFee: '0.00',
-    status: 'pending',
-    createdAt: DateTime.parse('2026-02-11T13:05:27.000000Z'),
-    updatedAt: DateTime.parse('2026-02-11T13:05:27.000000Z'),
-  ),
-  AvailableOrderResponse(
-    id: 2,
-    orderUuid: 'ORD-69933CB45FAF3',
-    userId: 1,
-    receiverName: 'Test',
-    receiverPhone: '9898',
-    totalAmount: '40.00',
-    payeer: 'sender',
-    senderLongitude: '85.2980',
-    senderLatitude: '27.6850',
-    senderCoordinates: '27.6850,85.2980',
-    receiverLongitude: '27.7007',
-    receiverLatitude: '85.3120',
-    receiverCoordinates: '27.7007,85.3120',
-    paymentMethod: 'cash',
-    paymentStatus: 'pending',
-    deliveryType: 'standard',
-    deliveryScope: 'inside_city',
-    orderPriority: 'normal',
-    fragileHandling: 'no',
-    vehicleType: 'bike',
-    trackingNumber: 'TRK-69933CB45FAF6',
-    discountAmount: '0.00',
-    taxAmount: '0.00',
-    deliveryFee: '0.00',
-    status: 'pending',
-    createdAt: DateTime.parse('2026-02-16T15:50:12.000000Z'),
-    updatedAt: DateTime.parse('2026-02-16T15:50:12.000000Z'),
-  ),
-];
-
-class AvailableOrdersScreen extends StatelessWidget {
+class AvailableOrdersScreen extends GetView<AvailableOrderController> {
   const AvailableOrdersScreen({super.key});
 
   static const Color _success = Color(0xFF34C759);
-  static const Color _success2 = Color(0xFF30D158);
   static const Color _danger = Color(0xFFFF3B30);
   static const Color _warning = Color(0xFFFF9500);
   static const Color _info = Color(0xFF007AFF);
@@ -85,96 +23,154 @@ class AvailableOrdersScreen extends StatelessWidget {
     // ignore: unused_local_variable
     final mediaQueryData = MediaQuery.of(context);
 
-    final pendingCount = sampleOrders
-        .where((o) => (o.status).toLowerCase() == 'pending')
-        .length;
-    final bikeCount = sampleOrders
-        .where((o) => (o.vehicleType).toLowerCase() == 'bike')
-        .length;
-    final cashCount = sampleOrders
-        .where((o) => (o.paymentMethod).toLowerCase() == 'cash')
-        .length;
-
     return Scaffold(
       backgroundColor: appTheme.gray25,
       appBar: backAppBar("Available Orders", context),
       body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: EdgeInsets.only(
-                left: getHorizontalSize(20),
-                right: getHorizontalSize(20),
-                top: getVerticalSize(16),
+        child: Obx(() {
+          final orders = controller.orders;
+          final error = controller.errorMessage.value;
+
+          if (controller.isLoading.value && orders.isEmpty) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (error?.trim().isNotEmpty == true && orders.isEmpty) {
+            return _OrdersMessageList(
+              onRefresh: controller.getAvailableOrders,
+              child: EmptyState(
+                title: 'Unable to load orders',
+                message: error!,
+                icon: Icons.cloud_off_rounded,
+                actionLabel: 'Try again',
+                onAction: controller.getAvailableOrders,
               ),
-              child: Row(
-                children: [
-                  _StatChip(
-                    icon: Icons.inventory_2_outlined,
-                    label: 'Pending',
-                    value: '$pendingCount',
-                    color: _warning,
-                  ),
-                  SizedBox(width: getHorizontalSize(10)),
-                  _StatChip(
-                    icon: Icons.two_wheeler_rounded,
-                    label: 'Bike',
-                    value: '$bikeCount',
-                    color: _success,
-                  ),
-                  SizedBox(width: getHorizontalSize(10)),
-                  _StatChip(
-                    icon: Icons.account_balance_wallet_outlined,
-                    label: 'Cash',
-                    value: '$cashCount',
-                    color: _info,
-                  ),
-                ],
+            );
+          }
+
+          if (orders.isEmpty) {
+            return _OrdersMessageList(
+              onRefresh: controller.getAvailableOrders,
+              child: const EmptyState(
+                title: 'No available orders',
+                message: 'New delivery requests will appear here.',
+                icon: Icons.inventory_2_outlined,
               ),
-            ),
-            SizedBox(height: getVerticalSize(8)),
-            Expanded(
-              child: sampleOrders.isEmpty
-                  ? const EmptyState(
-                      title: 'No available orders',
-                      message: 'New delivery requests will appear here.',
+            );
+          }
+
+          final pendingCount = orders
+              .where((order) => order.status.toLowerCase() == 'pending')
+              .length;
+          final bikeCount = orders
+              .where((order) => order.vehicleType.toLowerCase() == 'bike')
+              .length;
+          final cashCount = orders
+              .where((order) => order.paymentMethod.toLowerCase() == 'cash')
+              .length;
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(
+                  left: getHorizontalSize(20),
+                  right: getHorizontalSize(20),
+                  top: getVerticalSize(16),
+                ),
+                child: Row(
+                  children: [
+                    _StatChip(
                       icon: Icons.inventory_2_outlined,
-                    )
-                  : AnimationLimiter(
-                      child: ListView.builder(
-                        padding: EdgeInsets.fromLTRB(
-                          getHorizontalSize(16),
-                          getVerticalSize(8),
-                          getHorizontalSize(16),
-                          getVerticalSize(24),
-                        ),
-                        itemCount: sampleOrders.length,
-                        itemBuilder: (context, index) {
-                          final order = sampleOrders[index];
-                          return AnimationConfiguration.staggeredList(
-                            position: index,
-                            duration: const Duration(milliseconds: 520),
-                            child: SlideAnimation(
-                              verticalOffset: 40,
-                              curve: Curves.easeOutCubic,
-                              child: FadeInAnimation(
-                                child: _OrderCard(
-                                  order: order,
-                                  headerBlack: appTheme.black,
-                                  success: _success,
-                                  success2: _success2,
-                                  danger: _danger,
-                                ),
+                      label: 'Pending',
+                      value: '$pendingCount',
+                      color: _warning,
+                    ),
+                    SizedBox(width: getHorizontalSize(10)),
+                    _StatChip(
+                      icon: Icons.two_wheeler_rounded,
+                      label: 'Bike',
+                      value: '$bikeCount',
+                      color: _success,
+                    ),
+                    SizedBox(width: getHorizontalSize(10)),
+                    _StatChip(
+                      icon: Icons.account_balance_wallet_outlined,
+                      label: 'Cash',
+                      value: '$cashCount',
+                      color: _info,
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: getVerticalSize(8)),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: controller.getAvailableOrders,
+                  child: AnimationLimiter(
+                    child: ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics(),
+                      ),
+                      padding: EdgeInsets.fromLTRB(
+                        getHorizontalSize(16),
+                        getVerticalSize(8),
+                        getHorizontalSize(16),
+                        getVerticalSize(24),
+                      ),
+                      itemCount: orders.length,
+                      itemBuilder: (context, index) {
+                        final order = orders[index];
+                        return AnimationConfiguration.staggeredList(
+                          position: index,
+                          duration: const Duration(milliseconds: 520),
+                          child: SlideAnimation(
+                            verticalOffset: 40,
+                            curve: Curves.easeOutCubic,
+                            child: FadeInAnimation(
+                              child: _OrderCard(
+                                order: order,
+                                isAccepting: controller.isAccepting(order.id),
+                                onAccept: () =>
+                                    controller.acceptOrder(order.id),
+                                headerBlack: appTheme.black,
+                                success: _success,
+                                danger: _danger,
                               ),
                             ),
-                          );
-                        },
-                      ),
+                          ),
+                        );
+                      },
                     ),
-            ),
-          ],
-        ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+}
+
+class _OrdersMessageList extends StatelessWidget {
+  const _OrdersMessageList({required this.child, required this.onRefresh});
+
+  final Widget child;
+  final RefreshCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.65,
+            child: child,
+          ),
+        ],
       ),
     );
   }
@@ -241,16 +237,18 @@ class _StatChip extends StatelessWidget {
 // ─── Order Card ───────────────────────────────────────────────────────────────
 class _OrderCard extends StatefulWidget {
   final AvailableOrderResponse order;
+  final bool isAccepting;
+  final VoidCallback onAccept;
   final Color headerBlack;
   final Color success;
-  final Color success2;
   final Color danger;
 
   const _OrderCard({
     required this.order,
+    required this.isAccepting,
+    required this.onAccept,
     required this.headerBlack,
     required this.success,
-    required this.success2,
     required this.danger,
   });
 
@@ -367,13 +365,19 @@ class _OrderCardState extends State<_OrderCard>
                         children: [
                           _RoutePoint(
                             label: 'PICKUP',
-                            coords: (o.senderCoordinates).toString(),
+                            location: _displayLocation(
+                              o.pickupLocation,
+                              fallback: 'Pickup location unavailable',
+                            ),
                             color: widget.success,
                           ),
                           SizedBox(height: getVerticalSize(18)),
                           _RoutePoint(
                             label: 'DELIVERY',
-                            coords: (o.receiverCoordinates).toString(),
+                            location: _displayLocation(
+                              o.deliveryLocation,
+                              fallback: 'Destination location unavailable',
+                            ),
                             color: widget.danger,
                           ),
                         ],
@@ -454,23 +458,24 @@ class _OrderCardState extends State<_OrderCard>
                         ),
                       ],
                     ),
-                    _AcceptButton(
-                      success: widget.success,
-                      success2: widget.success2,
-                      onTap: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Accepted order ${o.trackingNumber}'),
-                            backgroundColor: widget.success,
-                            behavior: SnackBarBehavior.floating,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                getHorizontalSize(12),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+                    AppButton(
+                      label: 'Accept Order',
+                      loadingText: 'Accepting...',
+                      isLoading: widget.isAccepting,
+                      onPressed: widget.onAccept,
+                      backgroundColor: widget.success,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: widget.success,
+                      borderRadius: getHorizontalSize(16),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: getHorizontalSize(24),
+                        vertical: getVerticalSize(13),
+                      ),
+                      icon: const Icon(
+                        Icons.check_circle_outline_rounded,
+                        color: Colors.white,
+                        size: 16,
+                      ),
                     ),
                   ],
                 ),
@@ -481,65 +486,10 @@ class _OrderCardState extends State<_OrderCard>
       ),
     );
   }
-}
 
-// ─── Accept Button ───────────────────────────────────────────────────────────
-class _AcceptButton extends StatelessWidget {
-  final VoidCallback onTap;
-  final Color success;
-  final Color success2;
-
-  const _AcceptButton({
-    required this.onTap,
-    required this.success,
-    required this.success2,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(getHorizontalSize(16)),
-      onTap: onTap,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: getHorizontalSize(24),
-          vertical: getVerticalSize(13),
-        ),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [success, success2],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(getHorizontalSize(16)),
-          boxShadow: [
-            BoxShadow(
-              color: success.withValues(alpha: 0.35),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.check_circle_outline_rounded,
-              color: Colors.white,
-              size: 16,
-            ),
-            SizedBox(width: getHorizontalSize(6)),
-            Text(
-              'Accept Order',
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: getFontSize(14),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  String _displayLocation(String? value, {required String fallback}) {
+    final location = value?.trim() ?? '';
+    return location.isEmpty ? fallback : location;
   }
 }
 
@@ -617,12 +567,12 @@ class _DashedLinePainter extends CustomPainter {
 // ─── Route Point ─────────────────────────────────────────────────────────────
 class _RoutePoint extends StatelessWidget {
   final String label;
-  final String coords;
+  final String location;
   final Color color;
 
   const _RoutePoint({
     required this.label,
-    required this.coords,
+    required this.location,
     required this.color,
   });
 
@@ -642,7 +592,9 @@ class _RoutePoint extends StatelessWidget {
         ),
         SizedBox(height: getVerticalSize(2)),
         Text(
-          coords,
+          location,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleSmall?.copyWith(
             fontSize: getFontSize(14),
             fontWeight: FontWeight.w600,

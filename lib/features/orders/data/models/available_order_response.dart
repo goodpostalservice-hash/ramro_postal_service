@@ -124,4 +124,25 @@ class AvailableOrderResponse {
       updatedAt: DateTime.parse(json['updated_at'] as String),
     );
   }
+
+  static List<AvailableOrderResponse> listFromResponse(dynamic response) {
+    dynamic rawOrders = response;
+    if (response is Map) {
+      rawOrders = response['orders'] ?? response['data'] ?? const <dynamic>[];
+    }
+
+    if (rawOrders is! List) {
+      throw FormatException(
+        'Invalid available orders response: ${response.runtimeType}',
+      );
+    }
+
+    return rawOrders
+        .whereType<Map>()
+        .map(
+          (order) =>
+              AvailableOrderResponse.fromJson(Map<String, dynamic>.from(order)),
+        )
+        .toList();
+  }
 }

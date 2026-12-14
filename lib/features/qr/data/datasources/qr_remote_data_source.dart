@@ -30,7 +30,14 @@ class QrRemoteDataSourceImpl implements QrRemoteDataSource {
 
   @override
   Future<List<MyQRResponse>> getmyqr() async {
-    final response = await apiClient.get(ApiConstant.myQR, needToken: true);
+    final response = await apiClient.get(
+      ApiConstant.myQR,
+      needToken: true,
+      checkConnectivity: true,
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 12),
+      maxRetries: 1,
+    );
     final List<dynamic> data = response.data;
     return data.map((json) => MyQRResponse.fromJson(json)).toList();
   }

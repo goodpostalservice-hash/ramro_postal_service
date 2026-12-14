@@ -1,3 +1,22 @@
+val dotenvProperties = java.util.Properties()
+val dotenvFile = file("../.env")
+if (dotenvFile.exists()) {
+    dotenvFile.inputStream().use(dotenvProperties::load)
+}
+
+// Mapbox's Flutter plugin resolves private Android artifacts from Mapbox's
+// Maven repository. Make the secret downloads token available to every Gradle
+// project before that plugin is evaluated.
+val mapboxDownloadsToken =
+    providers.environmentVariable("MAPBOX_DOWNLOADS_TOKEN").orNull
+        ?: dotenvProperties.getProperty("MAPBOX_DOWNLOADS_TOKEN")
+
+if (!mapboxDownloadsToken.isNullOrBlank()) {
+    gradle.beforeProject {
+        extra["MAPBOX_DOWNLOADS_TOKEN"] = mapboxDownloadsToken
+    }
+}
+
 pluginManagement {
     val flutterSdkPath =
         run {

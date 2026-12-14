@@ -10,12 +10,15 @@ class AppButton extends StatelessWidget {
     required this.onPressed,
     this.variant = AppButtonVariant.filled,
     this.isLoading = false,
-    this.isEnabled = true, // ✅ Explicit enable/disable option
+    this.isEnabled = true,
     this.icon,
     this.borderRadius = 8,
     this.loadingText,
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
     this.height,
+    this.backgroundColor,
+    this.foregroundColor,
+    this.disabledBackgroundColor,
   });
 
   final String label;
@@ -28,6 +31,9 @@ class AppButton extends StatelessWidget {
   final double borderRadius;
   final EdgeInsetsGeometry padding;
   final double? height;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+  final Color? disabledBackgroundColor;
 
   // Button is only active if isEnabled is true, it's not loading, and onPressed exists
   bool get _isEffectivelyEnabled =>
@@ -46,6 +52,7 @@ class AppButton extends StatelessWidget {
       loadingText: loadingText,
       icon: icon,
       variant: variant,
+      filledForegroundColor: foregroundColor,
     );
 
     // Common styles applied to both button types
@@ -63,12 +70,14 @@ class AppButton extends StatelessWidget {
       button = OutlinedButton(
         onPressed: _isEffectivelyEnabled ? onPressed : null,
         style: OutlinedButton.styleFrom(
-          backgroundColor: Colors.white,
+          backgroundColor: backgroundColor ?? Colors.white,
           foregroundColor: _isEffectivelyEnabled
-              ? appTheme.orangeBase
+              ? foregroundColor ?? appTheme.orangeBase
               : appTheme.gray400,
           side: BorderSide(
-            color: _isEffectivelyEnabled ? appTheme.orange0 : appTheme.gray200,
+            color: _isEffectivelyEnabled
+                ? foregroundColor ?? appTheme.orange0
+                : appTheme.gray200,
             width: 1,
           ),
         ).merge(commonStyle),
@@ -80,20 +89,29 @@ class AppButton extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           elevation: 0,
           backgroundColor: _isEffectivelyEnabled
-              ? appTheme.orangeBase
+              ? backgroundColor ?? appTheme.orangeBase
               : appTheme.gray500,
-          foregroundColor: appTheme.gray25,
-          disabledBackgroundColor: appTheme.gray200,
+          foregroundColor: foregroundColor ?? appTheme.gray25,
+          disabledBackgroundColor:
+              disabledBackgroundColor ?? backgroundColor ?? appTheme.gray200,
           disabledForegroundColor: appTheme.gray400,
         ).merge(commonStyle),
         child: child,
       );
     }
 
-    // Prevents taps during loading or disabled state
-    return AbsorbPointer(
-      absorbing: !_isEffectivelyEnabled,
-      child: height == null ? button : SizedBox(height: height, child: button),
+    // Fill the available width when the parent provides a finite constraint.
+    // In horizontal scroll views and other unbounded layouts, retain the
+    // button's natural width instead of requesting an infinite size.
+    return LayoutBuilder(
+      builder: (context, constraints) => AbsorbPointer(
+        absorbing: !_isEffectivelyEnabled,
+        child: SizedBox(
+          width: constraints.hasBoundedWidth ? double.infinity : null,
+          height: height,
+          child: button,
+        ),
+      ),
     );
   }
 }
@@ -106,6 +124,7 @@ class _ButtonChild extends StatelessWidget {
     required this.variant,
     this.loadingText,
     this.icon,
+    this.filledForegroundColor,
   });
 
   final String label;
@@ -114,68 +133,88 @@ class _ButtonChild extends StatelessWidget {
   final String? loadingText;
   final Widget? icon;
   final AppButtonVariant variant;
+  final Color? filledForegroundColor;
 
   @override
   Widget build(BuildContext context) {
     final TextStyle textStyle;
 
-    if (!isEffectivelyEnabled) {
+    if (isLoading && variant == AppButtonVariant.filled) {
+      textStyle = CustomTextStyles.bodyLargeButton500.copyWith(
+        color: filledForegroundColor ?? appTheme.gray25,
+      );
+    } else if (!isEffectivelyEnabled && variant == AppButtonVariant.filled) {
+      textStyle = CustomTextStyles.bodyLargeButton500.copyWith(
+        color: filledForegroundColor ?? appTheme.gray25,
+      );
+    } else if (!isEffectivelyEnabled) {
       textStyle = CustomTextStyles.bodyLargeButton500.copyWith(
         color: appTheme.gray700,
       );
     } else if (variant == AppButtonVariant.filled) {
-      textStyle = CustomTextStyles.bodyLargeButton500;
+      textStyle = CustomTextStyles.bodyLargeButton500.copyWith(
+        color: filledForegroundColor ?? appTheme.gray25,
+      );
     } else {
       textStyle = CustomTextStyles.bodyLargeButton500Orange;
     }
 
-    // Loading State: Show Spinner + Optional Text
+    final normalContent = _buildNormalContent(textStyle);
+
+    // Keep the normal content in the layout while loading so compact buttons
+    // do not shrink when their icon and label are replaced by a spinner.
     if (isLoading) {
       final Color spinnerColor = variant == AppButtonVariant.filled
-          ? appTheme.gray25
+          ? filledForegroundColor ?? appTheme.gray25
           : appTheme.orangeBase;
 
-      return Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 16,
-              width: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                valueColor: AlwaysStoppedAnimation<Color>(spinnerColor),
+      return Stack(
+        alignment: Alignment.center,
+        children: [
+          Opacity(opacity: 0, child: normalContent),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                height: 16,
+                width: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(spinnerColor),
+                ),
               ),
-            ),
-            if (loadingText != null && loadingText!.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              Text(loadingText!, textAlign: TextAlign.center, style: textStyle),
+              if (loadingText != null && loadingText!.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  loadingText!,
+                  textAlign: TextAlign.center,
+                  style: textStyle,
+                ),
+              ],
             ],
-          ],
-        ),
+          ),
+        ],
       );
     }
 
-    // Normal State with Icon
+    return normalContent;
+  }
+
+  Widget _buildNormalContent(TextStyle textStyle) {
     if (icon != null) {
-      return Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            icon!,
-            const SizedBox(width: 9),
-            Flexible(
-              child: Text(label, textAlign: TextAlign.center, style: textStyle),
-            ),
-          ],
-        ),
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          icon!,
+          const SizedBox(width: 9),
+          Flexible(
+            child: Text(label, textAlign: TextAlign.center, style: textStyle),
+          ),
+        ],
       );
     }
 
-    // Normal State without Icon
-    return Center(
-      child: Text(label, textAlign: TextAlign.center, style: textStyle),
-    );
+    return Text(label, textAlign: TextAlign.center, style: textStyle);
   }
 }

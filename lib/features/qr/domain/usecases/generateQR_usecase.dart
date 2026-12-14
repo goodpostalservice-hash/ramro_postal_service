@@ -6,7 +6,8 @@ import '../../data/models/generate_qr_request.dart';
 import '../../data/models/generated_qr_response.dart';
 import '../repositories/qr_repository.dart';
 
-class GenerateqrUseCase extends UseCase<GeneratedQRResponse, GenerateQrRequest> {
+class GenerateqrUseCase
+    extends UseCase<GeneratedQRResponse, GenerateQrRequest> {
   final QrRepository repository;
 
   GenerateqrUseCase(this.repository);

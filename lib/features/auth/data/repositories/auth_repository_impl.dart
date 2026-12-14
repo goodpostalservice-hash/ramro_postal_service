@@ -2,6 +2,7 @@ import '../../domain/repositories/auth_repository.dart';
 import '../datasources/auth_remote_data_source.dart';
 import 'package:dartz/dartz.dart';
 import '../../../../core/error/failures.dart';
+import '../../../../core/error/failure_mapper.dart';
 import '../models/login_request.dart';
 import '../models/login_response.dart';
 import '../models/register_request.dart';
@@ -21,21 +22,21 @@ class AuthRepositoryImpl implements AuthRepository {
       final result = await remoteDataSource.login(request);
       return Right(result);
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
 
-
   @override
-  Future<Either<Failure, RegisterResponse>> register(RegisterRequest request) async {
+  Future<Either<Failure, RegisterResponse>> register(
+    RegisterRequest request,
+  ) async {
     try {
       final result = await remoteDataSource.register(request);
       return Right(result);
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
-
 
   @override
   Future<Either<Failure, OtpResponse>> checkOtp(OtpCheckRequest request) async {
@@ -43,21 +44,21 @@ class AuthRepositoryImpl implements AuthRepository {
       final result = await remoteDataSource.checkOtp(request);
       return Right(result);
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
 
-
   @override
-  Future<Either<Failure, ResendOtpResponse>> resendOtp(ResendOtpRequest request) async {
+  Future<Either<Failure, ResendOtpResponse>> resendOtp(
+    ResendOtpRequest request,
+  ) async {
     try {
       final result = await remoteDataSource.resendOtp(request);
       return Right(result);
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
-
 
   @override
   Future<Either<Failure, LogOutResponse>> logout() async {
@@ -65,9 +66,7 @@ class AuthRepositoryImpl implements AuthRepository {
       final result = await remoteDataSource.logout();
       return Right(result);
     } catch (e) {
-      return Left(ServerFailure(e.toString()));
+      return Left(FailureMapper.from(e));
     }
   }
-
-
 }

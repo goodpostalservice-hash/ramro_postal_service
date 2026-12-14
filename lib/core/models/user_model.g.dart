@@ -1,5 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 
+// ignore_for_file: deprecated_member_use_from_same_package
+
 part of 'user_model.dart';
 
 // **************************************************************************
@@ -21,13 +23,14 @@ class UserDataAdapter extends TypeAdapter<UserData> {
       email: fields[1] as String?,
       phone: fields[2] as String?,
       userType: fields[3] as String?,
+      image: fields[4] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, UserData obj) {
     writer
-      ..writeByte(4)
+      ..writeByte(5)
       ..writeByte(0)
       ..write(obj.name)
       ..writeByte(1)
@@ -35,7 +38,9 @@ class UserDataAdapter extends TypeAdapter<UserData> {
       ..writeByte(2)
       ..write(obj.phone)
       ..writeByte(3)
-      ..write(obj.userType);
+      ..write(obj.userType)
+      ..writeByte(4)
+      ..write(obj.image);
   }
 
   @override

@@ -8,6 +8,14 @@ class OrderDetailsResponse extends Order {
 
   OrderDetailsResponse.fromJson(Map<String, dynamic> json) {
     success = json['success'];
-    order = json['order'] != null ? Order.fromJson(json['order']) : null;
+    final rawOrder = json['order'] ?? json['data'];
+    order = rawOrder is Map
+        ? Order.fromJson(Map<String, dynamic>.from(rawOrder))
+        : null;
+  }
+
+  @override
+  Map<String, dynamic> toJson() {
+    return {'success': success, 'order': order?.toJson()};
   }
 }

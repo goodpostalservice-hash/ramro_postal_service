@@ -1,11 +1,20 @@
-class ResendOtpResponse {
-  bool? success;
-  String? message;
+import '../../../../core/models/api_response_metadata.dart';
 
-  ResendOtpResponse({this.success, this.message});
+class ResendOtpResponse extends ApiResponseMetadata {
+  const ResendOtpResponse({
+    super.success,
+    super.message,
+    super.errorCode,
+    super.errors,
+  });
 
-  ResendOtpResponse.fromJson(Map<String, dynamic> json) {
-    success = json['success'];
-    message = json['message'];
+  factory ResendOtpResponse.fromJson(Map<String, dynamic> json) {
+    final metadata = ApiResponseMetadata.fromJson(json);
+    return ResendOtpResponse(
+      success: metadata.success,
+      message: metadata.message,
+      errorCode: metadata.errorCode,
+      errors: metadata.errors,
+    );
   }
 }

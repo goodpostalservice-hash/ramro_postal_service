@@ -1,15 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
 import 'package:share_plus/share_plus.dart';
-import '../../../../routes/app_routes.dart';
 import '../../../home/presentation/controllers/home_controller.dart';
 import '../../../home/presentation/widgets/home_bottom_panel.dart';
+import '../../../home/presentation/widgets/house_number_notice.dart';
 import '../../../home/presentation/widgets/map_type_setting.dart';
 
 class ShowSearchOnMapScreen extends StatefulWidget {
+  final int? addressId;
   final double latitude;
   final double longitude;
   final String address;
@@ -21,6 +24,7 @@ class ShowSearchOnMapScreen extends StatefulWidget {
 
   const ShowSearchOnMapScreen({
     super.key,
+    this.addressId,
     required this.latitude,
     required this.longitude,
     required this.address,
@@ -43,6 +47,7 @@ class _ShowSearchOnMapScreenState extends State<ShowSearchOnMapScreen> {
   late final String _shareAddress;
 
   GoogleMapController? _mapController;
+  double _bottomPanelHeight = 0;
   MapType _selectedMapType = MapType.normal;
 
   @override
@@ -78,6 +83,7 @@ class _ShowSearchOnMapScreenState extends State<ShowSearchOnMapScreen> {
 
   @override
   void dispose() {
+    houseController.detachMap(_mapController);
     _mapController?.dispose();
     Get.delete<HomeController>(tag: 'show_search_map');
     super.dispose();
@@ -139,33 +145,80 @@ class _ShowSearchOnMapScreenState extends State<ShowSearchOnMapScreen> {
       ),
       body: Stack(
         children: [
-          Obx(() {
-            final polylines = houseController.polylines.toSet();
+          LayoutBuilder(
+            builder: (context, constraints) => Obx(() {
+              final bottom =
+                  _bottomPanelHeight + MediaQuery.paddingOf(context).bottom;
+              houseController.updateHouseMapLayout(
+                Rect.fromLTWH(
+                  0,
+                  0,
+                  constraints.maxWidth,
+                  (constraints.maxHeight - bottom).clamp(
+                    0.0,
+                    constraints.maxHeight,
+                  ),
+                ),
+                [
+                  Rect.fromLTWH(
+                    constraints.maxWidth - 72,
+                    constraints.maxHeight - 310,
+                    72,
+                    60,
+                  ),
+                  if (houseController.houseNumberIssue != null)
+                    Rect.fromLTWH(12, 12, constraints.maxWidth - 24, 64),
+                ],
+              );
+              final polylines = houseController.polylines.toSet();
 
-            return GoogleMap(
-              onMapCreated: _onMapCreated,
-              initialCameraPosition: CameraPosition(target: _target, zoom: 20),
-              polylines: polylines,
-              markers: {
-                ...houseController.locationMarker,
-                ...houseController.houseMarkers,
-              },
-              onCameraMove: houseController.onCameraMove,
-              onCameraIdle: houseController.onCameraIdle,
-              mapType: _selectedMapType,
-              compassEnabled: false,
-              myLocationEnabled: true,
-              myLocationButtonEnabled: false,
-              zoomControlsEnabled: false,
-              minMaxZoomPreference: const MinMaxZoomPreference(5, 21),
-              onTap: _showNoAddressFound,
-            );
-          }),
+              return GoogleMap(
+                onMapCreated: _onMapCreated,
+                initialCameraPosition: CameraPosition(
+                  target: _target,
+                  zoom: 20,
+                ),
+                polylines: polylines,
+                markers: {
+                  ...houseController.locationMarker,
+                  ...houseController.houseMarkers,
+                },
+                padding: EdgeInsets.only(bottom: bottom),
+                onCameraMoveStarted: houseController.onCameraMoveStarted,
+                onCameraMove: houseController.onCameraMove,
+                onCameraIdle: houseController.onCameraIdle,
+                mapType: _selectedMapType,
+                compassEnabled: false,
+                myLocationEnabled: true,
+                myLocationButtonEnabled: false,
+                zoomControlsEnabled: false,
+                minMaxZoomPreference: const MinMaxZoomPreference(5, 21),
+                onTap: _showNoAddressFound,
+              );
+            }),
+          ),
+          Positioned(
+            top: 12,
+            left: 12,
+            right: 12,
+            child: Obx(
+              () => HouseNumberNotice(
+                message: houseController.houseNumberIssue,
+                onRetry: () => unawaited(houseController.retryHouseNumbers()),
+              ),
+            ),
+          ),
           _mapTypeButton(),
 
           Obx(() {
             return Positioned.fill(
               child: BottomPanel(
+                onSizeChanged: (size) {
+                  if (mounted && _bottomPanelHeight != size.height) {
+                    setState(() => _bottomPanelHeight = size.height);
+                  }
+                },
+                locationController: houseController,
                 addressTitle: houseController.selectedHouseTitle.value,
                 addressSubtitle: houseController.selectedHouseSubtitle.value,
                 onNavigate: _drawRoute,
@@ -191,14 +244,14 @@ class _ShowSearchOnMapScreenState extends State<ShowSearchOnMapScreen> {
     _mapController = controller;
 
     houseController.currentZoom.value = 20.0;
-    final label = '${widget.sub} ${widget.houseno}'.trim();
-
+    houseController.setSearchedLocationMarker(
+      coordinates: _target,
+      title: _addressTitle,
+    );
     await houseController.prepareSearchMap(
       controller: controller,
       target: _target,
-      highlightedLabel: label,
-      forceLabelForTarget:
-          label, // ADD THIS: Forces the label to have SubZone + HouseNum
+      addressId: widget.addressId,
     );
   }
 

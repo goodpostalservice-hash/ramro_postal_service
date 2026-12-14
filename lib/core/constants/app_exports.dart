@@ -9,5 +9,6 @@ export 'package:ramro_postal_service/core/constants/string_constants.dart';
 export 'package:ramro_postal_service/core/widgets/custom_back_button.dart';
 export 'package:ramro_postal_service/core/widgets/custom_button.dart';
 export 'package:ramro_postal_service/core/widgets/custom_text_field.dart';
+export 'package:ramro_postal_service/core/widgets/app_snackbar.dart';
 export 'package:ramro_postal_service/core/design_system/design_system.dart';
 export 'package:ramro_postal_service/routes/app_routes.dart';

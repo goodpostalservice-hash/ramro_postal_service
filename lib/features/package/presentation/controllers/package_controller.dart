@@ -1,5 +1,7 @@
 import 'package:get/get.dart';
+import 'package:ramro_postal_service/core/constants/app_exports.dart';
 
+import '../../../../core/models/data_snapshot.dart';
 import '../../../../core/usecases/usecase.dart';
 import '../../data/models/available_package.dart';
 import '../../domain/usecases/get_pacakge_usecase.dart';
@@ -17,27 +19,42 @@ class PackageController extends GetxController {
 
   final isLoading = false.obs;
   List<AvailablePackageModel> availablePackages = <AvailablePackageModel>[].obs;
+  final packageSnapshot = Rxn<DataSnapshot<List<AvailablePackageModel>>>();
+  final packageError = RxnString();
 
   // API_METHODS_START
   // API_METHODS_END
   Future<void> getPackages() async {
     try {
       isLoading.value = true;
+      packageError.value = null;
 
       final result = await getPacakgeUseCase(const NoParams());
 
       result.fold(
         (failure) {
-          Get.snackbar('Error', failure.message);
+          _recordLoadFailure(failure.message);
         },
         (response) {
-          availablePackages.assignAll(response);
+          packageSnapshot.value = response;
+          availablePackages.assignAll(response.data);
         },
       );
     } catch (e) {
-      Get.snackbar('Error', e.toString());
+      _recordLoadFailure(e.toString());
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  void _recordLoadFailure(String message) {
+    packageError.value = message;
+    final snapshot = packageSnapshot.value;
+    if (snapshot != null) {
+      packageSnapshot.value = snapshot.asStale();
+      AppSnackbar.error(message, title: 'Error');
+    } else {
+      AppSnackbar.error(message, title: 'Error');
     }
   }
 

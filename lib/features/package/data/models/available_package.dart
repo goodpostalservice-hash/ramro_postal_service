@@ -5,7 +5,7 @@ class AvailablePackageModel {
   String? slug;
   Null description;
   String? price;
-  Null discountPrice;
+  String? discountPrice;
   String? tax;
   String? packageType;
   Null recurringInterval;
@@ -41,8 +41,8 @@ class AvailablePackageModel {
     title = json['title'];
     slug = json['slug'];
     description = json['description'];
-    price = json['price'];
-    discountPrice = json['discount_price'];
+    price = json['price']?.toString();
+    discountPrice = json['discount_price']?.toString();
     tax = json['tax'];
     packageType = json['package_type'];
     recurringInterval = json['recurring_interval'];

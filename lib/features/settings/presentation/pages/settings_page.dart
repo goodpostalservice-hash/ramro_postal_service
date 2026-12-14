@@ -1,7 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:ramro_postal_service/routes/app_routes.dart';
 
 import '../../../../core/constants/app_exports.dart';
 import '../../../../core/widgets/custom_app_widget.dart';

@@ -18,10 +18,6 @@ class SaveAddressRequest {
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      'coordinates': coordinates,
-      'address': address,
-      'label': label,
-    };
+    return {'coordinates': coordinates, 'address': address, 'label': label};
   }
 }

@@ -32,7 +32,7 @@ class PackageBinding extends Bindings {
     Get.lazyPut<PackageController>(
       () => PackageController(
         // CONTROLLER_USECASES_START
-         getPacakgeUseCase: Get.find<GetPacakgeUseCase>(),
+        getPacakgeUseCase: Get.find<GetPacakgeUseCase>(),
         // CONTROLLER_USECASES_END
       ),
     );

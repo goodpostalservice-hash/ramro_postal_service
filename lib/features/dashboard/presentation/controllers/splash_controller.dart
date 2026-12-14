@@ -15,7 +15,7 @@ class SplashController {
     try {
       // 1. Use the permission service
       final permService = Get.find<LocationPermissionService>();
-      final hasPermission = await permService.requestPermission(Get.context!);
+      final hasPermission = await permService.requestPermission(Get.context);
       if (!hasPermission) return false; // dialog already shown
 
       // 2. Check GPS service is on (optional but good practice)

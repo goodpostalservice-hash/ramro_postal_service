@@ -32,13 +32,13 @@ class Pill extends StatelessWidget {
   (Color, Color) _pillColors(PillType t) {
     switch (t) {
       case PillType.success:
-        return (Colors.green.withOpacity(.12), Colors.green.shade800);
+        return (Colors.green.withValues(alpha: .12), Colors.green.shade800);
       case PillType.warning:
         return (appTheme.orange50, Colors.orange.shade800);
       case PillType.danger:
-        return (Colors.red.withOpacity(.12), Colors.red.shade800);
+        return (Colors.red.withValues(alpha: .12), Colors.red.shade800);
       case PillType.info:
-        return (Colors.blue.withOpacity(.10), Colors.blue.shade800);
+        return (Colors.blue.withValues(alpha: .10), Colors.blue.shade800);
     }
   }
 }

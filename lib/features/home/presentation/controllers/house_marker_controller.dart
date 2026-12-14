@@ -1,16 +1,21 @@
 import 'dart:async';
-import 'dart:collection';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../../../core/storage/storage_util.dart';
+import '../../data/datasources/house_area_store.dart';
 import '../../data/models/map_data_request.dart';
 import '../../data/models/map_data_response.dart';
 import '../../domain/usecases/get_map_data_usecase.dart';
+import 'house_label_icon.dart';
+import 'house_label_transitions.dart';
+import 'house_map_viewport.dart';
 
 typedef HouseMarkerTap =
     Future<void> Function(
@@ -21,703 +26,601 @@ typedef HouseMarkerTap =
       String? subZone,
       String markerId,
     );
+typedef HouseIconBuilder =
+    Future<HouseLabelIcon> Function(
+      String label,
+      bool highlighted,
+      double pixelRatio,
+    );
 
 class HouseMarkerController {
   HouseMarkerController({
     required this.getMapDataUseCase,
     required this.currentZoom,
     this.onMarkerTap,
-  });
+    HouseAreaStore? areaStore,
+    HouseIconBuilder? iconBuilder,
+  }) : _areaStore = areaStore ?? HiveHouseAreaStore(),
+       _iconBuilder = iconBuilder ?? HouseLabelIconFactory.create;
 
-  // ─── Constants ────────────────────────────────────────────────────────────
-  static const int _maxMemoryCacheItems = 30;
-  static const int _maxIconCacheItems = 150;
-  static const double fetchThreshold = 17.0;
-  static const double showThreshold = 20.0;
-  static const Duration _debounceDuration = Duration(milliseconds: 350);
-  static const Duration _cleanupDelay = Duration(milliseconds: 500);
-  static const double _fetchRadiusMultiplier = 1.5;
-  static const double _cleanupRadiusMultiplier = 1.6;
-  static const int _maxRetries = 2;
-  static const int _maxConcurrentIcons = 10;
+ 
+  static const fetchThreshold = 18.0;
+  static const showThreshold = 20.0;
+  static const _detailZoom = 20.0;
+  static const _prepareZoom = 18.8;
+  static const _cacheAge = Duration(minutes: 30);
+  static const _debounce = Duration(milliseconds: 250);
+  static const _maxLabels = 160;
+  static const _maxCandidates = 480;
+  static const _maxCachedHouses = 20000;
+  static const _maxCachedIcons = 600;
 
-  // Icon sizing constants
-  static const double _baseFontSize = 10.0;
-  static const double _paddingX = 5.0;
-  static const double _paddingY = 2.5;
-  static const double _borderRadius = 4.0;
-  static const double _borderWidth = 0.8;
-
-  // ─── Dependencies ─────────────────────────────────────────────────────────
   final GetMapDataUseCase getMapDataUseCase;
   final RxDouble currentZoom;
   final HouseMarkerTap? onMarkerTap;
-
-  // ─── State ────────────────────────────────────────────────────────────────
+  final HouseAreaStore _areaStore;
+  final HouseIconBuilder _iconBuilder;
   GoogleMapController? mapController;
-  final Rx<String?> highlightedMarkerId = Rx<String?>(null);
-
-  List<AddressData> _currentVisibleHouses = [];
-  bool _isInitialized = false;
-  LatLng? _searchTarget;
-  String? _initialForcedLabel;
-  final Map<String, String> _labelOverrides = {};
-
+  HouseMapViewport? _viewport;
+  final highlightedMarkerId = Rx<String?>(null);
+  final loadIssue = Rx<String?>(null);
   final RxSet<Marker> _markers = <Marker>{}.obs;
   Set<Marker> get markers => _markers;
+  final _transitions = HouseLabelTransitions();
+  final _areas = <String, _HouseArea>{};
+  final _icons = <String, HouseLabelIcon>{};
+  final _labelSizes = <String, Size>{};
+  final _pendingIcons = <String, Future<HouseLabelIcon>>{};
+  List<AddressData> _houses = [];
+  Timer? _idleTimer;
+  Timer? _layoutTimer;
+  Ticker? _fadeTicker;
+  Duration _lastFrame = Duration.zero;
+  bool _alive = false;
+  bool _fetching = false;
+  bool _fetchAgain = false;
+  bool _forceFetch = false;
+  bool _layingOut = false;
+  bool _layoutAgain = false;
+  int _session = 0;
+  int _revision = 0;
+  int _dataRevision = 0;
+  int _selectionRevision = 0;
+  int? _searchedAddressId;
+  Rect? _usableMapRect;
+  List<Rect> _obstacles = const [];
+  List<LatLng> _priorityLocations = const [];
 
-  final LinkedHashMap<String, List<AddressData>> _memoryCache = LinkedHashMap();
-  final LinkedHashMap<String, BitmapDescriptor> _iconCache = LinkedHashMap();
-
-  bool _isFetching = false;
-  bool _hasPendingFetch = false;
-  int _cleanupVersion = 0;
-  Timer? _cameraIdleDebounce;
-  LatLng? _lastFetchCenter;
-  int? _lastFetchZoomBucket;
-
-  // Pre-computed paints
-  late final Paint _normalBgPaint = Paint()
-    ..color = Colors.white.withValues(alpha: 0.94);
-  late final Paint _highlightedBgPaint = Paint()
-    ..color = const Color(0xFF2E7D32);
-  late final Paint _borderPaint = Paint()
-    ..color = Colors.black.withValues(alpha: 0.18)
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = _borderWidth;
-
-  final _iconSemaphore = _Semaphore(_maxConcurrentIcons);
-
-  double get _currentFontSize => switch (currentZoom.value) {
-    >= 21 => 11.0,
-    >= 20 => 10.0,
-    >= 19 => 9.5,
-    _ => 9.0,
-  };
-
-  // ─── Highlight & Render Logic ─────────────────────────────────────────────
-  void updateHighlight(String newMarkerId) {
-    final oldId = highlightedMarkerId.value;
-    if (oldId == newMarkerId) return;
-
-    final zoomKey = _zoomBucket;
-    String? oldLabel;
-    String? newLabel;
-
-    if (oldId != null) {
-      final oldHouse = _currentVisibleHouses.cast<AddressData?>().firstWhere(
-        (h) => 'h_${h?.id}' == oldId,
-        orElse: () => null,
-      );
-      if (oldHouse != null) oldLabel = _buildLabel(oldHouse);
-    }
-
-    final newHouse = _currentVisibleHouses.cast<AddressData?>().firstWhere(
-      (h) => 'h_${h?.id}' == newMarkerId,
-      orElse: () => null,
-    );
-    if (newHouse != null) newLabel = _buildLabel(newHouse);
-
-    if (oldLabel != null) {
-      _iconCache.remove('1_${zoomKey}_$oldLabel');
-      _iconCache.remove('0_${zoomKey}_$oldLabel');
-    }
-    if (newLabel != null) {
-      _iconCache.remove('1_${zoomKey}_$newLabel');
-      _iconCache.remove('0_${zoomKey}_$newLabel');
-    }
-
-    // CRITICAL: Clear initial search label overrides so houses revert to real labels
-    _labelOverrides.clear();
-
-    highlightedMarkerId.value = newMarkerId;
-
-    if (_currentVisibleHouses.isNotEmpty &&
-        currentZoom.value >= showThreshold) {
-      _buildMarkersBatch(_currentVisibleHouses);
-    }
+  double get _pixelRatio {
+    final views = ui.PlatformDispatcher.instance.views;
+    return views.isEmpty ? 1 : views.first.devicePixelRatio;
   }
 
-  Future<void> _renderOrClear(List<AddressData> houses) async {
-    if (!_isInitialized) return;
+  Future<void> onMapCreated(GoogleMapController controller) async {
+    mapController = controller;
+    final zoom = await controller.getZoomLevel();
+    if (mapController != controller) return;
+    unawaited(
+      attachViewport(
+        GoogleHouseMapViewport(controller, _pixelRatio),
+        zoom: zoom,
+      ),
+    );
+  }
 
-    if (currentZoom.value < showThreshold) {
-      if (_markers.isNotEmpty) _markers.clear();
-      _currentVisibleHouses = [];
+  Future<void> attachViewport(
+    HouseMapViewport viewport, {
+    required double zoom,
+  }) async {
+    _session++;
+    _revision++;
+    _alive = true;
+    _viewport = viewport;
+    currentZoom.value = zoom;
+    _transitions.clear();
+    _markers.clear();
+    _wakeFade();
+    await fetchHouseNumbersOptimized();
+  }
+
+  void updateMapLayout({
+    required Rect usableRect,
+    List<Rect> obstacles = const [],
+  }) {
+    if (_usableMapRect == usableRect && listEquals(_obstacles, obstacles)) {
       return;
     }
-
-    // Find the single closest house to the search target (runs only once right after search)
-    if (_searchTarget != null) {
-      double minDistance = double.infinity;
-      String? closestId;
-
-      for (final house in houses) {
-        final lat = double.tryParse(house.latitude ?? '') ?? 0.0;
-        final lng = double.tryParse(house.longitude ?? '') ?? 0.0;
-        if (lat == 0.0 && lng == 0.0) continue;
-
-        final dist = Geolocator.distanceBetween(
-          lat,
-          lng,
-          _searchTarget!.latitude,
-          _searchTarget!.longitude,
-        );
-
-        if (dist < minDistance) {
-          minDistance = dist;
-          closestId = 'h_${house.id}';
-        }
-      }
-
-      // If we found a house reasonably close (e.g., < 50 meters), highlight it and force its label
-      if (closestId != null && minDistance < 50.0) {
-        highlightedMarkerId.value = closestId;
-        if (_initialForcedLabel != null) {
-          _labelOverrides[closestId] = _initialForcedLabel!;
-        }
-      }
-
-      // Consume and clear search state so it doesn't trigger again on normal camera moves
-      _searchTarget = null;
-      _initialForcedLabel = null;
-    }
-
-    _currentVisibleHouses = houses;
-    await _buildMarkersBatch(houses);
+    _usableMapRect = usableRect;
+    _obstacles = List.of(obstacles);
+    _revision++;
+    _scheduleLayout();
   }
 
-  // ─── Lifecycle ────────────────────────────────────────────────────────────
-  void dispose() {
-    _cameraIdleDebounce?.cancel();
-    _markers.clear();
-    _memoryCache.clear();
-    _iconCache.clear();
-    _labelOverrides.clear();
-    mapController = null;
-    highlightedMarkerId.value = null;
-    _searchTarget = null;
-    _initialForcedLabel = null;
-    _isInitialized = false;
+  void setPriorityLocations(Iterable<LatLng> positions) {
+    final next = positions.toList();
+    if (listEquals(_priorityLocations, next)) return;
+    _priorityLocations = next;
+    _revision++;
+    _scheduleLayout();
   }
 
-  // ─── Public Methods ───────────────────────────────────────────────────────
-  void onMapCreated(GoogleMapController controller) {
-    mapController = controller;
-    _isInitialized = true;
+  void updateHighlight(String markerId) {
+    if (highlightedMarkerId.value == markerId) return;
+    highlightedMarkerId.value = markerId;
+    _searchedAddressId = null;
+    _selectionRevision++;
+    _scheduleLayout(immediate: true);
+  }
 
-    if (currentZoom.value >= fetchThreshold) {
-      fetchHouseNumbersOptimized();
-    } else if (currentZoom.value < showThreshold) {
-      _markers.clear();
-    }
+  void onCameraMoveStarted() {
+    _idleTimer?.cancel();
+    _revision++;
   }
 
   void onCameraMove(CameraPosition position) {
+    _idleTimer?.cancel();
+    _revision++;
     currentZoom.value = position.zoom;
-    if (position.zoom < showThreshold && _markers.isNotEmpty) {
-      _markers.clear();
-    }
+    _wakeFade();
+    // No I/O or PNG generation on the camera callback. Layout work is coalesced.
+    _scheduleLayout();
   }
 
   void onCameraIdle() {
-    if (currentZoom.value < fetchThreshold || !_isInitialized) return;
-    _cameraIdleDebounce?.cancel();
-    _cameraIdleDebounce = Timer(_debounceDuration, fetchHouseNumbersOptimized);
+    if (!_alive) return;
+    _scheduleLayout(immediate: true);
+    _idleTimer?.cancel();
+    if (currentZoom.value >= fetchThreshold) {
+      _idleTimer = Timer(
+        _debounce,
+        () => unawaited(fetchHouseNumbersOptimized()),
+      );
+    }
   }
 
   Future<void> prepareSearchMap({
     required GoogleMapController controller,
     required LatLng target,
-    required String highlightedLabel,
-    String? forceLabelForTarget,
+    int? addressId,
   }) async {
     mapController = controller;
-    highlightedMarkerId.value = null;
-    _labelOverrides.clear(); // Clear old search overrides
-
-    _searchTarget = target;
-    _initialForcedLabel = forceLabelForTarget;
-    currentZoom.value = 20.0;
-    _isInitialized = true;
-
-    _iconCache.clear();
-    _memoryCache.clear();
-    _lastFetchCenter = null;
-    _lastFetchZoomBucket = null;
-
-    await controller.animateCamera(CameraUpdate.newLatLngZoom(target, 20.0));
-
-    await Future.delayed(const Duration(milliseconds: 400));
-
-    await fetchHouseNumbersOptimized();
+    _searchedAddressId = addressId;
+    highlightedMarkerId.value = addressId == null ? null : 'h_$addressId';
+    _selectionRevision++;
+    // Keep the independent search pin at the supplied coordinates. Never
+    // relabel or select a neighbouring house by proximity.
+    await controller.moveCamera(CameraUpdate.newLatLngZoom(target, 20));
+    if (mapController != controller) return;
+    await attachViewport(
+      GoogleHouseMapViewport(controller, _pixelRatio),
+      zoom: 20,
+    );
   }
 
   Future<void> clearAllCaches() async {
-    _memoryCache.clear();
-    _iconCache.clear();
+    _session++;
+    _dataRevision++;
+    _areas.clear();
+    _icons.clear();
+    _labelSizes.clear();
+    _pendingIcons.clear();
+    _houses = [];
+    _transitions.reconcile(const []);
+    _wakeFade();
+    await _areaStore.clear();
+  }
+
+  void dispose() {
+    _alive = false;
+    _session++;
+    _revision++;
+    _idleTimer?.cancel();
+    _layoutTimer?.cancel();
+    _fadeTicker?.dispose();
+    _fadeTicker = null;
+    _transitions.clear();
     _markers.clear();
-    unawaited(SStorageUtil.cleanExpiredHouseCache());
+    _areas.clear();
+    _icons.clear();
+    _labelSizes.clear();
+    _pendingIcons.clear();
+    _houses = [];
+    _viewport = null;
+    mapController = null;
   }
 
-  // ─── Fetch Logic ──────────────────────────────────────────────────────────
-  Future<void> fetchHouseNumbersOptimized() async {
-    if (_isFetching) {
-      _hasPendingFetch = true;
+  void _wakeFade() {
+    if (!_alive || (_fadeTicker?.isActive ?? false)) return;
+    _lastFrame = Duration.zero;
+    _fadeTicker ??= Ticker(_onFadeFrame);
+    _fadeTicker!.start();
+  }
+
+  void _onFadeFrame(Duration elapsed) {
+    final delta = elapsed - _lastFrame;
+    // Coalesce platform-channel updates to 30 Hz, driven by display frames.
+    if (delta.inMilliseconds < 33) return;
+    _lastFrame = elapsed;
+    // Returning from the background must not skip the whole transition.
+    final step = Duration(microseconds: math.min(delta.inMicroseconds, 66000));
+    final markers = _transitions.advance(step, currentZoom.value);
+    if (!setEquals(_markers, markers)) _markers.assignAll(markers);
+    if (!_transitions.needsFrame(currentZoom.value)) _fadeTicker?.stop();
+  }
+
+  Future<void> fetchHouseNumbersOptimized({bool force = false}) async {
+    _forceFetch = _forceFetch || force;
+    if (!_alive || currentZoom.value < fetchThreshold) return;
+    if (_fetching) {
+      _fetchAgain = true;
       return;
     }
-    if (!_isInitialized || mapController == null) return;
-
-    _isFetching = true;
+    _fetching = true;
     try {
-      await _fetchHouseNumbersInternal();
+      do {
+        _fetchAgain = false;
+        await _fetchArea();
+      } while (_fetchAgain && _alive && currentZoom.value >= fetchThreshold);
+    } catch (error) {
+      if (_alive) loadIssue.value = 'House numbers could not be refreshed.';
+      debugPrint('House area load failed: $error');
     } finally {
-      _isFetching = false;
-      if (_hasPendingFetch) {
-        _hasPendingFetch = false;
-        unawaited(fetchHouseNumbersOptimized());
-      }
+      _fetching = false;
     }
   }
 
-  Future<void> _fetchHouseNumbersInternal() async {
-    final controller = mapController;
-    if (controller == null) return;
-
-    final zoom = _zoomBucket;
-    if (zoom < 17) return;
-
-    final bounds = await controller.getVisibleRegion();
-    final center = _boundsCenter(bounds);
-    final cacheKey = _gridKey(center, zoom);
-
-    if (center == _lastFetchCenter && zoom == _lastFetchZoomBucket) return;
-
-    final cachedHouses = _memoryCache[cacheKey];
-    if (cachedHouses != null) {
-      _lastFetchCenter = center;
-      _lastFetchZoomBucket = zoom;
-      await _renderOrClear(cachedHouses);
-      return;
-    }
-
-    final hiveHouses = _getFromStorage(cacheKey);
-    if (hiveHouses != null) {
-      _memoryCache[cacheKey] = hiveHouses;
-      _lastFetchCenter = center;
-      _lastFetchZoomBucket = zoom;
-      await _renderOrClear(hiveHouses);
-      return;
-    }
-
-    final visibleRadiusKm = _distanceKm(center, bounds.northeast);
-    final fetchRadiusKm = visibleRadiusKm * _fetchRadiusMultiplier;
-
-    final request = MapDataRequest(
-      zoomLevel: zoom.toDouble(),
-      latitude: center.latitude,
-      longitude: center.longitude,
-      radius: fetchRadiusKm.toStringAsFixed(3),
-    );
-
-    MapDataResponse? response;
-    for (var retry = 0; retry <= _maxRetries; retry++) {
-      if (!_isInitialized) return;
-
-      final result = await getMapDataUseCase(request);
-      final success = await result.fold((failure) async {
-        if (retry < _maxRetries) {
-          await Future.delayed(Duration(milliseconds: 200 * (retry + 1)));
-          return null;
-        }
-        if (!_isDisposed) Get.snackbar('Error', failure.message);
-        return null;
-      }, (resp) async => resp);
-
-      if (success != null) {
-        response = success;
-        break;
-      }
-    }
-
-    if (response == null) return;
-
-    _lastFetchCenter = center;
-    _lastFetchZoomBucket = zoom;
-
-    final houses = (response.data ?? []).take(_houseLimit).toList();
-    _addToMemoryCache(cacheKey, houses);
-    unawaited(_saveToStorage(cacheKey, houses));
-
-    final currentVersion = ++_cleanupVersion;
-    await _renderOrClear(houses);
-
-    if (currentZoom.value >= showThreshold && !_isDisposed) {
-      _scheduleCleanup(
-        center,
-        fetchRadiusKm * _cleanupRadiusMultiplier,
-        currentVersion,
-      );
-    }
-  }
-
-  // ─── Storage Operations ──────────────────────────────────────────────────
-  List<AddressData>? _getFromStorage(String cacheKey) {
-    try {
-      final cached = SStorageUtil.getHouseCache(cacheKey: cacheKey);
-      if (cached == null) return null;
-
-      return cached
-          .map(
-            (item) => AddressData(
-              id: item['id'] as int?,
-              latitude: item['lat'] as String?,
-              longitude: item['lng'] as String?,
-              houseNum: item['num'] as String?,
-              zone: item['zone'] as String?,
-              subZone: item['sub'] as String?,
-              fullAddressDetail: item['addr'] as String?,
-            ),
-          )
-          .toList();
-    } catch (e) {
-      debugPrint('Storage read failed: $e');
-      return null;
-    }
-  }
-
-  Future<void> _saveToStorage(String cacheKey, List<AddressData> houses) async {
-    if (houses.isEmpty) return;
-    try {
-      final data = houses
-          .map(
-            (h) => {
-              'id': h.id,
-              'lat': h.latitude ?? '',
-              'lng': h.longitude ?? '',
-              'num': h.houseNum ?? '',
-              'zone': h.zone ?? '',
-              'sub': h.subZone ?? '',
-              'addr': h.fullAddressDetail ?? '',
-            },
-          )
-          .toList();
-
-      await SStorageUtil.saveHouseCache(cacheKey: cacheKey, houses: data);
-    } catch (e) {
-      debugPrint('Storage save failed: $e');
-    }
-  }
-
-  // ─── Marker Building ──────────────────────────────────────────────────────
-  Future<void> _buildMarkersBatch(List<AddressData> houses) async {
-    if (houses.isEmpty || !_isInitialized) return;
-
-    final parsedHouses = houses
-        .map(_parseHouse)
-        .whereType<_ParsedHouse>()
-        .toList();
-    if (parsedHouses.isEmpty) return;
-
-    final icons = await _generateIconsBatch(parsedHouses);
-
-    final newMarkers = <Marker>{};
-    for (var i = 0; i < parsedHouses.length; i++) {
-      final icon = icons[i];
-      if (icon == null) continue;
-
-      final parsed = parsedHouses[i];
-      newMarkers.add(
-        Marker(
-          markerId: parsed.markerId,
-          position: parsed.position,
-          alpha: 1.0,
-          icon: icon,
-          onTap: () => onMarkerTap!(
-            parsed.position,
-            parsed.fullAddress,
-            parsed.label,
-            parsed.zone,
-            parsed.subZone,
-            parsed.markerId.value, // Pass ID
+  Future<void> _fetchArea() async {
+    final viewport = _viewport;
+    if (viewport == null) return;
+    final session = _session;
+    final revision = _revision;
+    final force = _forceFetch;
+    _forceFetch = false;
+    final bounds = await viewport.visibleBounds();
+    if (!_isCurrent(session, revision)) return;
+    var area = force ? null : _cachedArea(bounds);
+    if (area == null) {
+      final requestArea = _HouseArea.forBounds(bounds);
+      final stored = force ? null : _areaStore.read(requestArea.key);
+      if (stored != null &&
+          DateTime.now().difference(stored.savedAt) < _cacheAge &&
+          !stored.savedAt.isAfter(DateTime.now())) {
+        area = requestArea.withData(stored.houses, stored.savedAt);
+        _cacheArea(area);
+        loadIssue.value = null;
+      } else {
+        final result = await getMapDataUseCase(
+          MapDataRequest(
+            zoomLevel: _detailZoom,
+            latitude: requestArea.center.latitude,
+            longitude: requestArea.center.longitude,
+            radius: requestArea.radiusKm.toStringAsFixed(3),
           ),
-          anchor: const Offset(0.5, 0.5),
-        ),
-      );
-    }
-
-    _mergeMarkers(newMarkers);
-  }
-
-  Future<List<BitmapDescriptor?>> _generateIconsBatch(
-    List<_ParsedHouse> houses,
-  ) async {
-    return Future.wait(
-      houses.map((house) async {
-        await _iconSemaphore.acquire();
-        try {
-          return await _getOrCreateIcon(
-            house.label,
-            isHighlighted: house.isHighlighted,
-          );
-        } finally {
-          _iconSemaphore.release();
-        }
-      }),
-    );
-  }
-
-  _ParsedHouse? _parseHouse(AddressData house) {
-    final lat = double.tryParse(house.latitude ?? '');
-    final lng = double.tryParse(house.longitude ?? '');
-    if (lat == null || lng == null || (lat == 0.0 && lng == 0.0)) return null;
-
-    final position = LatLng(lat, lng);
-    final markerIdStr = 'h_${house.id}';
-
-    // Check for forced label override (from search)
-    var label = _labelOverrides.containsKey(markerIdStr)
-        ? _labelOverrides[markerIdStr]!
-        : _buildLabel(house);
-
-    if (label.isEmpty) return null;
-
-    // Highlight logic unified: ONLY based on ID
-    final isHighlighted = highlightedMarkerId.value == markerIdStr;
-
-    return _ParsedHouse(
-      markerId: MarkerId(markerIdStr),
-      position: position,
-      label: label,
-      isHighlighted: isHighlighted,
-      fullAddress: house.fullAddressDetail,
-      zone: house.zone,
-      subZone: house.subZone,
-    );
-  }
-
-  String _buildLabel(AddressData house) {
-    final num = house.houseNum;
-    if (num == null || num.isEmpty) return '';
-    final subZone = house.subZone;
-    if (subZone == null || subZone.isEmpty) return num;
-    return '$subZone $num'.trim();
-  }
-
-  void _mergeMarkers(Set<Marker> newMarkers) {
-    if (newMarkers.isEmpty) return;
-
-    final merged = {for (final m in _markers) m.markerId.value: m};
-    for (final marker in newMarkers) {
-      merged[marker.markerId.value] = marker;
-    }
-
-    _markers.assignAll(merged.values.toSet());
-  }
-
-  // ─── Icon Generation ──────────────────────────────────────────────────────
-  Future<BitmapDescriptor?> _getOrCreateIcon(
-    String number, {
-    required bool isHighlighted,
-  }) async {
-    final cacheKey = '${isHighlighted ? 1 : 0}_${_zoomBucket}_$number';
-    final cached = _iconCache[cacheKey];
-    if (cached != null) return cached;
-
-    try {
-      final descriptor = await _createIcon(number, isHighlighted);
-      _addToIconCache(cacheKey, descriptor);
-      return descriptor;
-    } catch (e) {
-      debugPrint('Icon creation failed: $e');
-      return null;
-    }
-  }
-
-  Future<BitmapDescriptor> _createIcon(
-    String number,
-    bool isHighlighted,
-  ) async {
-    final textStyle = TextStyle(
-      fontSize: isHighlighted ? _currentFontSize + 1.0 : _currentFontSize,
-      fontWeight: isHighlighted ? FontWeight.w800 : FontWeight.w700,
-      color: isHighlighted ? Colors.white : const Color(0xFF1A1A1A),
-      height: 1.0,
-      letterSpacing: -0.2,
-    );
-
-    final painter = TextPainter(
-      text: TextSpan(text: number, style: textStyle),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
-
-    final width = (painter.width + (_paddingX * 2)).ceil();
-    final height = (painter.height + (_paddingY * 2)).ceil();
-    if (width <= 0 || height <= 0) return BitmapDescriptor.defaultMarker;
-
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    final rect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
-      const Radius.circular(_borderRadius),
-    );
-
-    canvas.drawRRect(
-      rect,
-      isHighlighted ? _highlightedBgPaint : _normalBgPaint,
-    );
-    canvas.drawRRect(rect, _borderPaint);
-    painter.paint(canvas, const Offset(_paddingX, _paddingY));
-
-    final picture = recorder.endRecording();
-    final image = await picture.toImage(width, height);
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-
-    if (byteData == null) {
-      image.dispose();
-      return BitmapDescriptor.defaultMarker;
-    }
-
-    final bytes = byteData.buffer.asUint8List();
-    image.dispose();
-
-    return BitmapDescriptor.bytes(bytes);
-  }
-
-  // ─── Cache Management ─────────────────────────────────────────────────────
-  void _addToMemoryCache(String key, List<AddressData> value) {
-    if (_memoryCache.containsKey(key)) {
-      _memoryCache.remove(key);
-    } else if (_memoryCache.length >= _maxMemoryCacheItems) {
-      _memoryCache.remove(_memoryCache.keys.first);
-    }
-    _memoryCache[key] = value;
-  }
-
-  void _addToIconCache(String key, BitmapDescriptor value) {
-    if (_iconCache.containsKey(key)) {
-      _iconCache.remove(key);
-    } else if (_iconCache.length >= _maxIconCacheItems) {
-      _iconCache.remove(_iconCache.keys.first);
-    }
-    _iconCache[key] = value;
-  }
-
-  // ─── Cleanup ──────────────────────────────────────────────────────────────
-  void _scheduleCleanup(LatLng center, double maxDistanceKm, int version) {
-    Future.delayed(_cleanupDelay, () {
-      if (version != _cleanupVersion || _isDisposed) return;
-
-      final maxDistanceM = maxDistanceKm * 1000;
-      final centerLat = center.latitude;
-      final centerLng = center.longitude;
-
-      final filtered = _markers.where((marker) {
-        final distance = Geolocator.distanceBetween(
-          centerLat,
-          centerLng,
-          marker.position.latitude,
-          marker.position.longitude,
         );
-        return distance <= maxDistanceM;
-      }).toSet();
-
-      if (filtered.length != _markers.length) {
-        _markers.assignAll(filtered);
+        if (!_alive || session != _session) return;
+        final response = result.fold<MapDataResponse?>(
+          (_) => null,
+          (data) => data,
+        );
+        if (response == null ||
+            response.success == false ||
+            response.data == null) {
+          if (_isCurrent(session, revision)) {
+            loadIssue.value = 'House numbers could not be refreshed.';
+          }
+          return;
+        }
+        final unique = <int, AddressData>{};
+        for (final house in response.data!) {
+          if (house.hasValidMapIdentity) unique[house.id!] = house;
+        }
+        area = requestArea.withData(unique.values.toList(), DateTime.now());
+        // Never describe a known partial response as complete cached coverage.
+        final partial =
+            response.hasMore == true ||
+            (response.count != null && response.count! > response.data!.length);
+        if (_isCurrent(session, revision)) {
+          loadIssue.value = partial
+              ? 'Some house numbers are not available yet.'
+              : null;
+        }
+        if (!partial) {
+          _cacheArea(area);
+          unawaited(
+            _areaStore.write(
+              area.key,
+              StoredHouseArea(area.houses, area.savedAt),
+            ),
+          );
+        }
       }
-    });
+    } else {
+      loadIssue.value = null;
+    }
+    if (!_isCurrent(session, revision)) return;
+    _houses = area.houses;
+    _dataRevision++;
+    if (_searchedAddressId != null &&
+        _houses.any((h) => h.id == _searchedAddressId)) {
+      highlightedMarkerId.value = 'h_$_searchedAddressId';
+    }
+    await _layout();
   }
 
-  // ─── Utility Methods ──────────────────────────────────────────────────────
-  LatLng _boundsCenter(LatLngBounds bounds) {
-    return LatLng(
-      (bounds.northeast.latitude + bounds.southwest.latitude) * 0.5,
-      (bounds.northeast.longitude + bounds.southwest.longitude) * 0.5,
+  bool _isCurrent(int session, int revision) =>
+      _alive && _session == session && _revision == revision;
+
+  _HouseArea? _cachedArea(LatLngBounds bounds) {
+    final now = DateTime.now();
+    _areas.removeWhere(
+      (_, a) =>
+          now.difference(a.savedAt) >= _cacheAge || a.savedAt.isAfter(now),
+    );
+    for (final entry in _areas.entries.toList().reversed) {
+      if (entry.value.covers(bounds)) {
+        _areas.remove(entry.key);
+        _areas[entry.key] = entry.value;
+        return entry.value;
+      }
+    }
+    return null;
+  }
+
+  void _cacheArea(_HouseArea area) {
+    if (area.houses.length > _maxCachedHouses) return;
+    _areas.remove(area.key);
+    _areas[area.key] = area;
+    while (_areas.length > 30 ||
+        _areas.values.fold<int>(0, (n, a) => n + a.houses.length) >
+            _maxCachedHouses) {
+      _areas.remove(_areas.keys.first);
+    }
+  }
+
+  void _scheduleLayout({bool immediate = false}) {
+    if (!_alive) return;
+    if (immediate) _layoutTimer?.cancel();
+    if (!immediate && (_layoutTimer?.isActive ?? false)) return;
+    _layoutTimer = Timer(
+      Duration(milliseconds: immediate ? 0 : 120),
+      () => unawaited(_layout()),
     );
   }
 
-  String _gridKey(LatLng center, int zoom) {
-    final precision = zoom >= 20 ? 4 : 3;
-    return '${zoom}_${center.latitude.toStringAsFixed(precision)}_${center.longitude.toStringAsFixed(precision)}';
-  }
-
-  int get _zoomBucket => switch (currentZoom.value) {
-    >= 21 => 21,
-    >= 20 => 20,
-    >= 19 => 19,
-    >= 18 => 18,
-    >= 17 => 17,
-    _ => 16,
-  };
-
-  int get _houseLimit => switch (currentZoom.value) {
-    >= 21 => 20,
-    >= 20 => 30,
-    >= 19 => 40,
-    >= 18 => 30,
-    >= 17 => 15,
-    _ => 0,
-  };
-
-  double _distanceKm(LatLng a, LatLng b) {
-    return Geolocator.distanceBetween(
-          a.latitude,
-          a.longitude,
-          b.latitude,
-          b.longitude,
-        ) /
-        1000.0;
-  }
-
-  bool get _isDisposed => !_isInitialized;
-}
-
-// ─── Semaphore for Concurrency Control ──────────────────────────────────────
-class _Semaphore {
-  final int maxConcurrent;
-  int _current = 0;
-  final _waitQueue = <Completer<void>>[];
-
-  _Semaphore(this.maxConcurrent);
-
-  Future<void> acquire() async {
-    if (_current < maxConcurrent) {
-      _current++;
+  Future<void> _layout() async {
+    if (!_alive || currentZoom.value < _prepareZoom) return;
+    if (_layingOut) {
+      _layoutAgain = true;
       return;
     }
-    final completer = Completer<void>();
-    _waitQueue.add(completer);
-    await completer.future;
-  }
-
-  void release() {
-    if (_waitQueue.isNotEmpty) {
-      final next = _waitQueue.removeAt(0);
-      next.complete();
-    } else {
-      _current--;
+    _layingOut = true;
+    _layoutAgain = false;
+    try {
+      await _layoutSnapshot();
+    } catch (error) {
+      debugPrint('House label layout failed: $error');
+    } finally {
+      _layingOut = false;
+      if (_layoutAgain && _alive) _scheduleLayout();
     }
   }
+
+  Future<void> _layoutSnapshot() async {
+    final viewport = _viewport;
+    if (viewport == null) return;
+    final session = _session;
+    final revision = _revision;
+    final dataRevision = _dataRevision;
+    final selectionRevision = _selectionRevision;
+    bool valid() =>
+        _isCurrent(session, revision) &&
+        _dataRevision == dataRevision &&
+        _selectionRevision == selectionRevision;
+    final bounds = await viewport.visibleBounds();
+    if (!valid()) return;
+    final cached = _cachedArea(bounds);
+    final houses = cached?.houses ?? _houses;
+    final wanted = _transitions.desiredIds;
+    final selected = highlightedMarkerId.value;
+    final candidates = houses
+        .where((h) => h.hasValidMapIdentity && bounds.contains(_position(h)))
+        .toList();
+    // Stable IDs and retained labels take precedence over proximity, avoiding
+    // label alternation as the map centre moves a few pixels.
+    final centerLat =
+        (bounds.southwest.latitude + bounds.northeast.latitude) / 2;
+    final centerLng =
+        (bounds.southwest.longitude + bounds.northeast.longitude) / 2;
+    double distanceSquared(AddressData h) =>
+        math.pow(double.parse(h.latitude!) - centerLat, 2).toDouble() +
+        math
+            .pow(
+              (double.parse(h.longitude!) - centerLng) *
+                  math.cos(centerLat * math.pi / 180),
+              2,
+            )
+            .toDouble();
+    candidates.sort((a, b) {
+      int rank(AddressData h) => 'h_${h.id}' == selected
+          ? 0
+          : wanted.contains(MarkerId('h_${h.id}'))
+          ? 1
+          : 2;
+      final rankDiff = rank(a).compareTo(rank(b));
+      if (rankDiff != 0) return rankDiff;
+      if (rank(a) == 2) {
+        final distanceDiff = distanceSquared(a).compareTo(distanceSquared(b));
+        if (distanceDiff != 0) return distanceDiff;
+      }
+      return a.id!.compareTo(b.id!);
+    });
+    final grid = HouseLabelCollisionGrid();
+    for (final rect in _obstacles) {
+      grid.reserve(rect, obstacle: true);
+    }
+    for (final location in _priorityLocations) {
+      final point = await viewport.project(location);
+      if (!valid()) return;
+      grid.reserve(
+        Rect.fromLTWH(point.dx - 18, point.dy - 42, 36, 48),
+        obstacle: true,
+      );
+    }
+    final next = <Marker>[];
+    // Cap expensive native projection/raster work, not the address cache.
+    final limited = candidates.take(_maxCandidates).toList();
+    for (
+      var offset = 0;
+      offset < limited.length && next.length < _maxLabels;
+      offset += 8
+    ) {
+      if (!valid()) return;
+      final batch = limited.skip(offset).take(8).toList();
+      final prepared = await Future.wait(
+        batch.map((house) async {
+          final position = _position(house);
+          final point = await viewport.project(position);
+          if (!valid()) return null;
+          return (house: house, position: position, point: point);
+        }),
+      );
+      if (!valid()) return;
+      for (final item in prepared) {
+        if (item == null || next.length >= _maxLabels) continue;
+        final size = _labelSizes.putIfAbsent(
+          item.house.mapLabel,
+          () => HouseLabelIconFactory.measure(item.house.mapLabel),
+        );
+        while (_labelSizes.length > _maxCachedIcons) {
+          _labelSizes.remove(_labelSizes.keys.first);
+        }
+        final rect = Rect.fromCenter(
+          center: item.point,
+          width: size.width + 4,
+          height: size.height + 4,
+        );
+        final usable = _usableMapRect;
+        if (usable != null &&
+            !(usable.contains(rect.topLeft) &&
+                usable.contains(rect.bottomRight))) {
+          continue;
+        }
+        if (!grid.reserve(rect)) continue;
+        final house = item.house;
+        HouseLabelIcon icon;
+        try {
+          // Rasterize only candidates that survived collision/viewport filtering.
+          icon = await _icon(
+            house.mapLabel,
+            'h_${house.id}' == selected,
+            session,
+          );
+        } catch (error) {
+          debugPrint('House label icon failed: $error');
+          continue;
+        }
+        if (!valid()) return;
+        next.add(
+          Marker(
+            markerId: MarkerId('h_${house.id}'),
+            position: item.position,
+            icon: icon.bitmap,
+            anchor: const Offset(.5, .5),
+            alpha: 0,
+            zIndexInt: 'h_${house.id}' == selected ? 2 : 0,
+            consumeTapEvents: true,
+            onTap: onMarkerTap == null
+                ? null
+                : () => unawaited(
+                    onMarkerTap!(
+                      item.position,
+                      house.fullAddressDetail,
+                      house.mapLabel,
+                      house.zone,
+                      house.subZone,
+                      'h_${house.id}',
+                    ),
+                  ),
+          ),
+        );
+      }
+    }
+    if (!valid()) return;
+    _transitions.reconcile(next); // Empty snapshots fade old labels out too.
+    _wakeFade();
+  }
+
+  Future<HouseLabelIcon> _icon(String label, bool selected, int session) async {
+    final ratio = _pixelRatio;
+    final key = '${selected ? 1 : 0}_${ratio}_$label';
+    final cached = _icons.remove(key);
+    if (cached != null) {
+      _icons[key] = cached;
+      return cached;
+    }
+    final pending = _pendingIcons.putIfAbsent(
+      key,
+      () => _iconBuilder(label, selected, ratio),
+    );
+    try {
+      final icon = await pending;
+      if (_alive && _session == session) {
+        _icons[key] = icon;
+        while (_icons.length > _maxCachedIcons) {
+          _icons.remove(_icons.keys.first);
+        }
+      }
+      return icon;
+    } finally {
+      if (identical(_pendingIcons[key], pending)) _pendingIcons.remove(key);
+    }
+  }
+
+  LatLng _position(AddressData h) =>
+      LatLng(double.parse(h.latitude!), double.parse(h.longitude!));
 }
 
-// ─── Helper Class ───────────────────────────────────────────────────────────
-class _ParsedHouse {
-  final MarkerId markerId;
-  final LatLng position;
-  final String label;
-  final bool isHighlighted;
-  final String? fullAddress;
-  final String? zone;
-  final String? subZone;
+class _HouseArea {
+  const _HouseArea(this.center, this.radiusKm, this.houses, this.savedAt);
+  final LatLng center;
+  final double radiusKm;
+  final List<AddressData> houses;
+  final DateTime savedAt;
+  String get key =>
+      'area_v3_detail20_${center.latitude.toStringAsFixed(3)}_${center.longitude.toStringAsFixed(3)}_${radiusKm.toStringAsFixed(3)}';
 
-  const _ParsedHouse({
-    required this.markerId,
-    required this.position,
-    required this.label,
-    required this.isHighlighted,
-    this.fullAddress,
-    required this.zone,
-    required this.subZone,
-  });
+  factory _HouseArea.forBounds(LatLngBounds bounds) {
+    final center = LatLng(
+      (((bounds.southwest.latitude + bounds.northeast.latitude) / 2) * 1000)
+              .round() /
+          1000,
+      (((bounds.southwest.longitude + bounds.northeast.longitude) / 2) * 1000)
+              .round() /
+          1000,
+    );
+    final distance = _corners(
+      bounds,
+    ).map((p) => _distance(center, p)).reduce(math.max);
+    // Rounded-up, buffered coverage: neighbouring views reuse one area.
+    final radius = (distance * 1.4 / 0.05).ceil() * 0.05;
+    return _HouseArea(center, math.max(.05, radius), const [], DateTime.now());
+  }
+  _HouseArea withData(List<AddressData> houses, DateTime savedAt) =>
+      _HouseArea(center, radiusKm, houses, savedAt);
+  bool covers(LatLngBounds bounds) =>
+      _corners(bounds).every((p) => _distance(center, p) <= radiusKm);
+  static List<LatLng> _corners(LatLngBounds b) => [
+    b.southwest,
+    b.northeast,
+    LatLng(b.southwest.latitude, b.northeast.longitude),
+    LatLng(b.northeast.latitude, b.southwest.longitude),
+  ];
+  static double _distance(LatLng a, LatLng b) =>
+      Geolocator.distanceBetween(
+        a.latitude,
+        a.longitude,
+        b.latitude,
+        b.longitude,
+      ) /
+      1000;
 }

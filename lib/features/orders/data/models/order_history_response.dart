@@ -4,14 +4,42 @@ class OrderHistoryResponse {
 
   OrderHistoryResponse({this.success, this.orders});
 
+  factory OrderHistoryResponse.fromResponse(dynamic response) {
+    if (response is List) {
+      return OrderHistoryResponse(
+        success: true,
+        orders: response
+            .whereType<Map>()
+            .map((item) => Orders.fromJson(Map<String, dynamic>.from(item)))
+            .toList(),
+      );
+    }
+
+    if (response is Map) {
+      return OrderHistoryResponse.fromJson(Map<String, dynamic>.from(response));
+    }
+
+    throw const FormatException('Invalid order history response');
+  }
+
   OrderHistoryResponse.fromJson(Map<String, dynamic> json) {
     success = json['success'];
-    if (json['orders'] != null) {
-      orders = <Orders>[];
-      json['orders'].forEach((v) {
-        orders!.add(Orders.fromJson(v));
-      });
-    }
+    final responseOrders = json['orders'];
+    orders = responseOrders is List
+        ? responseOrders
+              .whereType<Map>()
+              .map((item) => Orders.fromJson(Map<String, dynamic>.from(item)))
+              .toList()
+        : <Orders>[];
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'success': success,
+      'orders': (orders ?? const <Orders>[])
+          .map((order) => order.toJson())
+          .toList(),
+    };
   }
 }
 
@@ -138,5 +166,49 @@ class Orders {
     remarks = json['remarks'];
     createdAt = json['created_at'];
     updatedAt = json['updated_at'];
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'order_uuid': orderUuid,
+      'driver_id': driverId,
+      'user_id': userId,
+      'marchent_id': marchentId,
+      'receiver_name': receiverName,
+      'receiver_phone': receiverPhone,
+      'shipping_address': shippingAddress,
+      'total_amount': totalAmount,
+      'additional_notes': additionalNotes,
+      'order_category': orderCategory,
+      'payeer': payeer,
+      'sender_longitude': senderLongitude,
+      'sender_latitude': senderLatitude,
+      'sender_coordinates': senderCoordinates,
+      'pickup_location': pickupLocation,
+      'receiver_longitude': receiverLongitude,
+      'receiver_latitude': receiverLatitude,
+      'receiver_coordinates': receiverCoordinates,
+      'delivery_location': deliveryLocation,
+      'payment_method': paymentMethod,
+      'payment_status': paymentStatus,
+      'delivery_type': deliveryType,
+      'delivery_scope': deliveryScope,
+      'scheduled_pickup_time': scheduledPickupTime,
+      'scheduled_delivery_time': scheduledDeliveryTime,
+      'order_priority': orderPriority,
+      'fragile_handling': fragileHandling,
+      'vechicle_type': vechicleType,
+      'tracking_number': trackingNumber,
+      'coupon_code': couponCode,
+      'discount_amount': discountAmount,
+      'tax_amount': taxAmount,
+      'delivery_fee': deliveryFee,
+      'order_qrcode': orderQrcode,
+      'status': status,
+      'remarks': remarks,
+      'created_at': createdAt,
+      'updated_at': updatedAt,
+    };
   }
 }

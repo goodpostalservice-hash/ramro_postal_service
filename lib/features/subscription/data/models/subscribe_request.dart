@@ -1,13 +1,15 @@
 class SubscribeRequest {
-  final int package_id;
+  final int packageId;
 
-  const SubscribeRequest({required this.package_id});
+  const SubscribeRequest({required this.packageId});
 
   factory SubscribeRequest.fromJson(Map<String, dynamic> json) {
-    return SubscribeRequest(package_id: json['package_id'] as int);
+    return SubscribeRequest(
+      packageId: int.parse(json['package_id'].toString()),
+    );
   }
 
   Map<String, dynamic> toJson() {
-    return {'package_id': package_id};
+    return {'package_id': packageId};
   }
 }

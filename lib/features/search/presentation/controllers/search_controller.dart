@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:ramro_postal_service/core/constants/app_exports.dart';
 
 import '../../data/models/search_request.dart';
 import '../../data/models/search_response.dart';
@@ -26,11 +27,18 @@ class SearchAddressController extends GetxController {
 
   final isLoading = false.obs;
   Timer? _debounce;
+  int _searchGeneration = 0;
   final RxList<SearchAddress> ramroResultList = <SearchAddress>[].obs;
   final RxList<SearchAddress> googleResultList = <SearchAddress>[].obs;
   final String _googleApiKey = dotenv.get('GOOGLE_MAP_API_KEY');
   static const String _searchHistoryBox = 'search_history_box';
   static const String _searchHistoryKey = 'search_history';
+  final Dio _googleDio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 12),
+    ),
+  );
 
   // API_METHODS_START
   // API_METHODS_END
@@ -49,6 +57,8 @@ class SearchAddressController extends GetxController {
   }
 
   void onSearchChanged(String query) {
+    final generation = ++_searchGeneration;
+    _debounce?.cancel();
     ramroResultList.clear();
     googleResultList.clear();
 
@@ -57,13 +67,12 @@ class SearchAddressController extends GetxController {
       return;
     }
 
-    _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 500), () {
-      _performConcurrentSearch(query);
+      _performConcurrentSearch(query, generation);
     });
   }
 
-  Future<void> _performConcurrentSearch(String query) async {
+  Future<void> _performConcurrentSearch(String query, int generation) async {
     isLoading.value = true;
 
     try {
@@ -74,12 +83,18 @@ class SearchAddressController extends GetxController {
         _fetchGooglePlaces(query),
       ]);
 
+      if (generation != _searchGeneration ||
+          searchController.text.trim() != query.trim()) {
+        return;
+      }
       ramroResultList.assignAll(results[0]);
       googleResultList.assignAll(results[1]);
     } catch (e) {
-      Get.snackbar('Error', e.toString());
+      if (generation == _searchGeneration) {
+        AppSnackbar.error(e.toString(), title: 'Error');
+      }
     } finally {
-      isLoading.value = false;
+      if (generation == _searchGeneration) isLoading.value = false;
     }
   }
 
@@ -136,15 +151,18 @@ class SearchAddressController extends GetxController {
   }
 
   Future<List<SearchAddress>> _fetchGooglePlaces(String query) async {
-    var dio = Dio();
     try {
-      final uri =
-          "https://maps.googleapis.com/maps/api/place/autocomplete/json?input=$query&key=$_googleApiKey&components=country:np";
+      final googleResponse = await _googleDio.get<Map<String, dynamic>>(
+        'https://maps.googleapis.com/maps/api/place/autocomplete/json',
+        queryParameters: {
+          'input': query,
+          'key': _googleApiKey,
+          'components': 'country:np',
+        },
+      );
 
-      var googleResponse = await dio.get(uri);
-
-      if (googleResponse.data['status'] == 'OK') {
-        final predictions = googleResponse.data['predictions'] as List;
+      if (googleResponse.data?['status'] == 'OK') {
+        final predictions = googleResponse.data?['predictions'] as List;
 
         return predictions.map((pred) {
           // 2. Safely extract the place_id as a String
@@ -160,32 +178,33 @@ class SearchAddressController extends GetxController {
 
       return [];
     } catch (e) {
-      print('Google Places API Error: $e');
+      debugPrint('Google Places API error: $e');
       return [];
     }
   }
 
   // Fetch Lat/Lng for a specific Google Place ID
   Future<SearchAddress?> getGooglePlaceDetails(String placeId) async {
-    var dio = Dio();
     try {
-      final uri =
-          "https://maps.googleapis.com/maps/api/place/details/json?place_id=$placeId&key=$_googleApiKey";
-      var response = await dio.get(uri);
+      final response = await _googleDio.get<Map<String, dynamic>>(
+        'https://maps.googleapis.com/maps/api/place/details/json',
+        queryParameters: {'place_id': placeId, 'key': _googleApiKey},
+      );
 
-      if (response.data['status'] == 'OK') {
-        final location = response.data['result']['geometry']['location'];
+      if (response.data?['status'] == 'OK') {
+        final data = response.data!;
+        final location = data['result']['geometry']['location'];
 
         return SearchAddress(
           latitude: location['lat'].toString(),
           longitude: location['lng'].toString(),
-          fullAddressDetail: response.data['result']['formatted_address'],
+          fullAddressDetail: data['result']['formatted_address'],
           placeId: placeId,
           source: SearchAddressSource.google,
         );
       }
     } catch (e) {
-      print('Google Place Details Error: $e');
+      debugPrint('Google place details error: $e');
     }
     return null;
   }
@@ -247,29 +266,21 @@ class SearchAddressController extends GetxController {
     searchHistoryList.clear();
   }
 
-  // Future<void> getSearchResult(SearchRequest request) async {
-  //   try {
-  //     isLoading.value = true;
 
-  //     final result = await getSearchResultUseCase(request);
-
-  //     result.fold(
-  //       (failure) {
-  //         Get.snackbar('Error', failure.message);
-  //       },
-  //       (response) {
-  //         searchResultList.value = response.data;
-  //       },
-  //     );
-  //   } catch (e) {
-  //     Get.snackbar('Error', e.toString());
-  //   } finally {
-  //     isLoading.value = false;
-  //   }
-  // }
 
   void clearResults() {
+    _searchGeneration++;
+    _debounce?.cancel();
+    isLoading.value = false;
     ramroResultList.clear();
     googleResultList.clear();
+  }
+
+  @override
+  void onClose() {
+    _debounce?.cancel();
+    _googleDio.close(force: true);
+    searchController.dispose();
+    super.onClose();
   }
 }

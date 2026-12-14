@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
+import 'package:ramro_postal_service/core/storage/storage_util.dart';
 
 import '../../../qr/data/models/generate_qr_request.dart';
 import '../../../qr/presentation/controllers/qr_controller.dart';
@@ -38,6 +39,7 @@ class _GenerateQRDialog extends StatefulWidget {
 }
 
 class _GenerateQRDialogState extends State<_GenerateQRDialog> {
+  final _formKey = GlobalKey<FormState>();
   final _labelController = TextEditingController();
   bool _setAsHome = false;
 
@@ -60,103 +62,224 @@ class _GenerateQRDialogState extends State<_GenerateQRDialog> {
   final addressController = Get.find<QrController>();
 
   Future<void> _generateQr() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final userType = SStorageUtil.getUserRole();
+    if (userType == null || userType.isEmpty) {
+      Get.snackbar('Session unavailable', 'Please sign in again.');
+      return;
+    }
+
     final request = GenerateQrRequest(
       destinationLatitude: widget.destinationLatitude,
       destinationLognitude: widget.destinationLongitude,
       isStaticRoute: 0,
-      userType: 'user',
+      userType: userType,
       auth: '1',
       label: _selectedLabel,
       fullAddress: widget.fullAddress,
     );
 
-    await addressController.generateqr(request);
-    if (mounted) {
+    final wasGenerated = await addressController.generateqr(request);
+    if (mounted && wasGenerated) {
       Navigator.pop(context, true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Generate QR'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionLabel('Full Address'),
-          AppSpacing.gapSm,
-          Container(
-            width: double.infinity,
-            padding: AppSpacing.all(AppSpacing.md),
-            decoration: BoxDecoration(
-              color: appTheme.gray25,
-              border: Border.all(color: appTheme.gray200),
-              borderRadius: AppRadius.textFieldRadius,
-            ),
-            child: Text(
-              widget.fullAddress,
-              style: CustomTextStyles.bodyMediumBlack14_400.copyWith(
-                height: 1.35,
-              ),
-            ),
-          ),
-          AppSpacing.gapLg,
-          _sectionLabel('Label'),
-          CustomTextFormField(
-            controller: _labelController,
-            hint: 'Example: Office, Shop',
-            isReadOnly: _setAsHome,
-          ),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            dense: true,
-            value: _setAsHome,
-            title: const Text('Set as home'),
-            onChanged: (value) => _onHomeChanged(value ?? false),
-          ),
-        ],
-      ),
-      actions: [
-        Row(
-          children: [
-            Expanded(
-              child: AppButton(
-                label: 'Cancel',
-                variant: AppButtonVariant.outlined,
-                onPressed: () => Navigator.pop(context),
-              ),
-            ),
-            AppSpacing.horizontalGapMd,
-            Obx(
-              () => Expanded(
-                child: AppButton(
-                  label: 'Generate',
-                  isLoading: addressController.isBottomPanelLoading.value,
-                  loadingText: 'Generating',
-                  icon: addressController.isBottomPanelLoading.value
-                      ? Center(
-                          child: CircularProgressIndicator(
-                            color: appTheme.orangeBase,
-                          ),
-                        )
-                      : null,
-                  onPressed: _generateQr,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
+    final brand = context.brand;
+    final textTheme = Theme.of(context).textTheme;
 
-  Widget _sectionLabel(String text) {
-    return Text(
-      text,
-      style: CustomTextStyles.bodyMediumBlack14_400.copyWith(
-        fontWeight: FontWeight.w600,
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xl,
+        vertical: AppSpacing.xxl,
+      ),
+      backgroundColor: brand.white,
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.dialogRadius),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SingleChildScrollView(
+          padding: AppSpacing.cardInsets,
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: AppSizes.avatarMd,
+                      height: AppSizes.avatarMd,
+                      decoration: BoxDecoration(
+                        color: brand.orange25,
+                        borderRadius: AppRadius.circular(AppRadius.lg),
+                      ),
+                      child: Icon(
+                        Icons.qr_code_2_rounded,
+                        color: brand.orangeBase,
+                        size: AppSizes.iconLg,
+                      ),
+                    ),
+                    AppSpacing.horizontalGapMd,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Generate address QR',
+                            style: textTheme.titleMedium?.copyWith(
+                              color: brand.gray950,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          AppSpacing.gapXs,
+                          Text(
+                            'Add a short label so this location is easy to identify.',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: brand.gray600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                AppSpacing.gapLg,
+                Container(
+                  width: double.infinity,
+                  padding: AppSpacing.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: brand.gray50,
+                    border: Border.all(color: brand.gray200),
+                    borderRadius: AppRadius.circular(AppRadius.lg),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.location_on_outlined,
+                        size: AppSizes.iconMd,
+                        color: brand.orangeBase,
+                      ),
+                      AppSpacing.horizontalGapSm,
+                      Expanded(
+                        child: Text(
+                          widget.fullAddress,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: brand.gray900,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AppSpacing.gapLg,
+                Text(
+                  'Location label',
+                  style: textTheme.labelMedium?.copyWith(color: brand.gray900),
+                ),
+                AppSpacing.gapSm,
+                TextFormField(
+                  controller: _labelController,
+                  readOnly: _setAsHome,
+                  textInputAction: TextInputAction.done,
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Please enter a location label'
+                      : null,
+                  onFieldSubmitted: (_) => _generateQr(),
+                  style: textTheme.bodyMedium?.copyWith(color: brand.gray950),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Office, shop, warehouse…',
+                    hintStyle: textTheme.bodyMedium?.copyWith(
+                      color: brand.gray500,
+                    ),
+                    prefixIcon: Icon(
+                      Icons.label_outline_rounded,
+                      size: AppSizes.iconMd,
+                      color: brand.gray600,
+                    ),
+                    filled: true,
+                    fillColor: _setAsHome ? brand.gray50 : brand.white,
+                    contentPadding: AppSpacing.inputContentPadding,
+                  ),
+                ),
+                AppSpacing.gapSm,
+                InkWell(
+                  onTap: () => _onHomeChanged(!_setAsHome),
+                  borderRadius: AppRadius.circular(AppRadius.md),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.xs,
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: AppSizes.iconLg,
+                          height: AppSizes.iconLg,
+                          child: Checkbox(
+                            value: _setAsHome,
+                            onChanged: (value) =>
+                                _onHomeChanged(value ?? false),
+                          ),
+                        ),
+                        AppSpacing.horizontalGapSm,
+                        Expanded(
+                          child: Text(
+                            'Use “Home” as the label',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: brand.gray700,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                AppSpacing.gapLg,
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppButton(
+                        label: 'Cancel',
+                        variant: AppButtonVariant.outlined,
+                        height: AppSizes.buttonHeightSm,
+                        borderRadius: AppRadius.lg,
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ),
+                    AppSpacing.horizontalGapMd,
+                    Obx(
+                      () => Expanded(
+                        child: AppButton(
+                          label: 'Generate QR',
+                          isLoading:
+                              addressController.isBottomPanelLoading.value,
+                          loadingText: 'Generating…',
+                          height: AppSizes.buttonHeightSm,
+                          borderRadius: AppRadius.lg,
+                          icon: Icon(
+                            Icons.qr_code_2_rounded,
+                            size: AppSizes.iconSm,
+                            color: brand.white,
+                          ),
+                          onPressed: _generateQr,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

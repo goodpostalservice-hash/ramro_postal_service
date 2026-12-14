@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
 import 'package:ramro_postal_service/features/home/presentation/controllers/home_controller.dart';
 
+import '../../../../core/storage/storage_util.dart';
 import '../../../dashboard/presentation/widgets/save_address_dialog.dart';
 import '../controllers/naviagtion_controller.dart';
 import 'generate_qr_dialog.dart';
@@ -12,6 +13,7 @@ import 'generate_qr_dialog.dart';
 class BottomPanel extends StatefulWidget {
   const BottomPanel({
     super.key,
+    required this.locationController,
     required this.addressTitle,
     required this.addressSubtitle,
     required this.onNavigate,
@@ -21,6 +23,7 @@ class BottomPanel extends StatefulWidget {
     this.onSizeChanged,
   });
 
+  final HomeController locationController;
   final String addressTitle;
   final String addressSubtitle;
   final VoidCallback onNavigate;
@@ -35,7 +38,10 @@ class BottomPanel extends StatefulWidget {
 
 class BottomPanelState extends State<BottomPanel> {
   int buttonIndex = 0;
-  final driverController = Get.find<HomeController>();
+
+  HomeController get driverController => widget.locationController;
+
+  bool get _isUser => SStorageUtil.getUserRole() == 'user';
 
   Widget _svgIcon(String asset, int index) {
     return SvgPicture.asset(
@@ -70,6 +76,7 @@ class BottomPanelState extends State<BottomPanel> {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
@@ -133,138 +140,142 @@ class BottomPanelState extends State<BottomPanel> {
 
                 const SizedBox(height: 14),
 
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  child: Row(
-                    children: [
-                      AppButton(
-                        label: 'Navigate',
-                        onPressed: () async {
-                          setState(() {
-                            buttonIndex = 0;
-                          });
+                SizedBox(
+                  width: double.infinity,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.start,
+                      children: [
+                        AppButton(
+                          label: 'Navigate',
+                          onPressed: () async {
+                            setState(() {
+                              buttonIndex = 0;
+                            });
 
-                          final hasCurrentLocation = await driverController
-                              .getFreshLocation();
-                          if (!hasCurrentLocation) {
-                            Get.snackbar(
-                              'Location unavailable',
-                              'Enable location services and grant permission to navigate.',
+                            final hasCurrentLocation = await driverController
+                                .getFreshLocation();
+                            if (!hasCurrentLocation) {
+                              Get.snackbar(
+                                'Location unavailable',
+                                'Enable location services and grant permission to navigate.',
+                              );
+                              return;
+                            }
+
+                            final mapboxNavigationController = Get.put(
+                              MapboxNavigationController(),
                             );
-                            return;
-                          }
 
-                          final mapboxNavigationController = Get.put(
-                            MapboxNavigationController(),
-                          );
-
-                          try {
-                            await mapboxNavigationController.startNavigation(
-                              originLat: driverController
-                                  .myCurrentLocation
-                                  .value
-                                  .latitude,
-                              originLng: driverController
-                                  .myCurrentLocation
-                                  .value
-                                  .longitude,
-                              destinationLat: driverController
-                                  .destinationCoordinates
-                                  .value
-                                  .latitude,
-                              destinationLng: driverController
-                                  .destinationCoordinates
-                                  .value
-                                  .longitude,
-                              destinationName: widget.addressTitle,
-                              simulateRoute: false,
-                            );
-                          } catch (e) {
-                            debugPrint('Navigation failed to start: $e');
-                            Get.snackbar(
-                              'Navigation unavailable',
-                              'Could not start navigation. Please try again.',
-                            );
-                          }
-                        },
-                        loadingText: '',
-                        variant: buttonIndex == 0
-                            ? AppButtonVariant.filled
-                            : AppButtonVariant.outlined,
-                        icon: _svgIcon(Assets.navigation, 0),
-                      ),
-
-                      AppSpacing.horizontalGapSm,
-                      AppButton(
-                        label: 'Save',
-                        onPressed: () async {
-                          setState(() {
-                            buttonIndex = 3;
-                          });
-
-                          await showSaveAddressDialog(
-                            context,
-                            widget.addressTitle,
-                            "${driverController.destinationCoordinates.value.latitude},${driverController.destinationCoordinates.value.longitude}",
-                          );
-                        },
-                        loadingText: '',
-                        icon: Icon(
-                          Icons.bookmark_rounded,
-                          color: buttonIndex == 3
-                              ? appTheme.gray25
-                              : appTheme.orange200,
+                            try {
+                              await mapboxNavigationController.startNavigation(
+                                originLat: driverController
+                                    .myCurrentLocation
+                                    .value
+                                    .latitude,
+                                originLng: driverController
+                                    .myCurrentLocation
+                                    .value
+                                    .longitude,
+                                destinationLat: driverController
+                                    .destinationCoordinates
+                                    .value
+                                    .latitude,
+                                destinationLng: driverController
+                                    .destinationCoordinates
+                                    .value
+                                    .longitude,
+                                simulateRoute: false,
+                              );
+                            } catch (e) {
+                              debugPrint('Navigation failed to start: $e');
+                              Get.snackbar(
+                                'Navigation unavailable',
+                                'Could not start navigation. Please try again.',
+                              );
+                            }
+                          },
+                          loadingText: '',
+                          variant: buttonIndex == 0
+                              ? AppButtonVariant.filled
+                              : AppButtonVariant.outlined,
+                          icon: _svgIcon(Assets.navigation, 0),
                         ),
-                        variant: buttonIndex == 3
-                            ? AppButtonVariant.filled
-                            : AppButtonVariant.outlined,
-                      ),
 
-                      AppSpacing.horizontalGapSm,
-                      AppButton(
-                        label: 'Generate QR',
-                        onPressed: () async {
-                          setState(() {
-                            buttonIndex = 1;
-                          });
+                        if (_isUser) ...[
+                          AppSpacing.horizontalGapSm,
+                          AppButton(
+                            label: 'Save',
+                            onPressed: () async {
+                              setState(() {
+                                buttonIndex = 3;
+                              });
 
-                          final destination =
-                              driverController.destinationCoordinates.value;
+                              await showSaveAddressDialog(
+                                context,
+                                widget.addressTitle,
+                                "${driverController.destinationCoordinates.value.latitude},${driverController.destinationCoordinates.value.longitude}",
+                              );
+                            },
+                            loadingText: '',
+                            icon: Icon(
+                              Icons.bookmark_rounded,
+                              color: buttonIndex == 3
+                                  ? appTheme.gray25
+                                  : appTheme.orange200,
+                            ),
+                            variant: buttonIndex == 3
+                                ? AppButtonVariant.filled
+                                : AppButtonVariant.outlined,
+                          ),
+                          AppSpacing.horizontalGapSm,
+                          AppButton(
+                            label: 'Generate QR',
+                            onPressed: () async {
+                              setState(() {
+                                buttonIndex = 1;
+                              });
 
-                          await generateQRDialog(
-                            context: context,
-                            fullAddress: widget.addressTitle,
-                            destinationLatitude: destination.latitude
-                                .toString(),
-                            destinationLongitude: destination.longitude
-                                .toString(),
-                          );
-                        },
-                        icon: _svgIcon(Assets.plus, 1),
-                        variant: buttonIndex == 1
-                            ? AppButtonVariant.filled
-                            : AppButtonVariant.outlined,
-                      ),
+                              final destination =
+                                  driverController.destinationCoordinates.value;
 
-                      AppSpacing.horizontalGapSm,
+                              await generateQRDialog(
+                                context: context,
+                                fullAddress: widget.addressTitle,
+                                destinationLatitude: destination.latitude
+                                    .toString(),
+                                destinationLongitude: destination.longitude
+                                    .toString(),
+                              );
+                            },
+                            icon: _svgIcon(Assets.plus, 1),
+                            variant: buttonIndex == 1
+                                ? AppButtonVariant.filled
+                                : AppButtonVariant.outlined,
+                          ),
+                        ],
 
-                      AppButton(
-                        label: 'Share',
-                        onPressed: () {
-                          setState(() {
-                            buttonIndex = 2;
-                          });
+                        AppSpacing.horizontalGapSm,
 
-                          widget.onShare();
-                        },
-                        loadingText: '',
-                        icon: _svgIcon(Assets.share, 2),
-                        variant: buttonIndex == 2
-                            ? AppButtonVariant.filled
-                            : AppButtonVariant.outlined,
-                      ),
-                    ],
+                        AppButton(
+                          label: 'Share',
+                          onPressed: () {
+                            setState(() {
+                              buttonIndex = 2;
+                            });
+
+                            widget.onShare();
+                          },
+                          loadingText: '',
+                          icon: _svgIcon(Assets.share, 2),
+                          variant: buttonIndex == 2
+                              ? AppButtonVariant.filled
+                              : AppButtonVariant.outlined,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 4),

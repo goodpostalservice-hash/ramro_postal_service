@@ -9,6 +9,7 @@ class AppAssets {
   /// Assets for bannersFoodBanner
   /// assets/banners/food_banner.jpg
   static const String bannersFoodBanner = "assets/banners/food_banner.jpg";
+  static const String appIcon = "assets/icons/icon.png";
 
   /// Assets for bannersFreeRideBanner
   /// assets/banners/free_ride_banner.png

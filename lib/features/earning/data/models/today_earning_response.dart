@@ -1,17 +1,15 @@
-import 'dart:convert';
-
 import 'package:equatable/equatable.dart';
 
 class TodayEarningResponse extends Equatable {
   final bool? success;
-  final int? todayEarnings;
+  final double? todayEarnings;
 
   const TodayEarningResponse({this.success, this.todayEarnings});
 
   factory TodayEarningResponse.fromMap(Map<String, dynamic> data) {
     return TodayEarningResponse(
       success: data['success'] as bool?,
-      todayEarnings: data['today_earnings'] as int?,
+      todayEarnings: _asDouble(data['today_earnings']),
     );
   }
 
@@ -20,21 +18,14 @@ class TodayEarningResponse extends Equatable {
     'today_earnings': todayEarnings,
   };
 
-  /// `dart:convert`
-  ///
-  /// Parses the string and returns the resulting Json object as [TodayEarningResponse].
-  factory TodayEarningResponse.fromJson(String data) {
-    return TodayEarningResponse.fromMap(
-      json.decode(data) as Map<String, dynamic>,
-    );
-  }
+  factory TodayEarningResponse.fromJson(Map<String, dynamic> data) =>
+      TodayEarningResponse.fromMap(data);
 
   /// `dart:convert`
   ///
-  /// Converts [TodayEarningResponse] to a JSON string.
-  String toJson() => json.encode(toMap());
+  Map<String, dynamic> toJson() => toMap();
 
-  TodayEarningResponse copyWith({bool? success, int? todayEarnings}) {
+  TodayEarningResponse copyWith({bool? success, double? todayEarnings}) {
     return TodayEarningResponse(
       success: success ?? this.success,
       todayEarnings: todayEarnings ?? this.todayEarnings,
@@ -46,4 +37,10 @@ class TodayEarningResponse extends Equatable {
 
   @override
   List<Object?> get props => [success, todayEarnings];
+}
+
+double? _asDouble(dynamic value) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value.trim());
+  return null;
 }

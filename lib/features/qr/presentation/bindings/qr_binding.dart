@@ -10,6 +10,10 @@ import '../../domain/usecases/getMyQR_usecase.dart';
 import '../../domain/usecases/delete_qr_usecase.dart';
 
 class QrBinding extends Bindings {
+  QrBinding({this.includeQrManagement = true});
+
+  final bool includeQrManagement;
+
   @override
   void dependencies() {
     Get.lazyPut<QrRemoteDataSource>(
@@ -33,21 +37,25 @@ class QrBinding extends Bindings {
       fenix: true,
     );
 
-    Get.lazyPut<DeleteQrUseCase>(
-      () => DeleteQrUseCase(Get.find<QrRepository>()),
-      fenix: true,
-    );
+    if (includeQrManagement) {
+      Get.lazyPut<DeleteQrUseCase>(
+        () => DeleteQrUseCase(Get.find<QrRepository>()),
+        fenix: true,
+      );
+    }
 
     // USECASE_INJECTIONS_END
 
-    Get.lazyPut<QrController>(
-      () => QrController(
-        // CONTROLLER_USECASES_START
-        generateqrUseCase: Get.find<GenerateqrUseCase>(),
-        getmyqrUseCase: Get.find<GetmyqrUseCase>(),
-        deleteQrUseCase: Get.find<DeleteQrUseCase>(),
-        // CONTROLLER_USECASES_END
-      ),
-    );
+    if (includeQrManagement) {
+      Get.lazyPut<QrController>(
+        () => QrController(
+          // CONTROLLER_USECASES_START
+          generateqrUseCase: Get.find<GenerateqrUseCase>(),
+          getmyqrUseCase: Get.find<GetmyqrUseCase>(),
+          deleteQrUseCase: Get.find<DeleteQrUseCase>(),
+          // CONTROLLER_USECASES_END
+        ),
+      );
+    }
   }
 }

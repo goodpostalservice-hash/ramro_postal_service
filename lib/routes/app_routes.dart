@@ -100,15 +100,22 @@ class AppRoutes {
 
     GetPage(
       name: register,
-      page: () => const RegisterScreen(),
+      page: () {
+        final phone = Get.arguments;
+        return RegisterScreen(phone: phone is String ? phone : '');
+      },
       binding: AuthBinding(),
     ),
-    GetPage(name: qr, page: () => const MyQRScreen(), binding: QrBinding()),
+    GetPage(
+      name: qr,
+      page: () => const MyQRScreen(),
+      bindings: [QrBinding(), CommonBinding()],
+    ),
 
     GetPage(
       name: profile,
       page: () => const ProfileScreen(),
-      binding: ProfileBinding(),
+      bindings: [QrBinding(includeQrManagement: false), ProfileBinding()],
     ),
 
     GetPage(
@@ -139,9 +146,9 @@ class AppRoutes {
       bindings: [
         DashboardBinding(),
         HomeBinding(),
+        OrdersBinding(),
         QrBinding(),
         AddressBinding(),
-        ProfileBinding(),
         CommonBinding(),
         NotificationBinding(),
         AuthBinding(),
@@ -161,7 +168,7 @@ class AppRoutes {
     GetPage(
       name: getPackage,
       page: () => const AvailablePackageScreen(),
-      binding: PackageBinding(),
+      bindings: [PackageBinding(), SubscriptionBinding()],
     ),
 
     GetPage(
@@ -179,8 +186,11 @@ class AppRoutes {
     GetPage(
       name: orderDetails,
       page: () {
-        final orders = Get.arguments;
-        return OrderDetailView(order: orders);
+        final argument = Get.arguments;
+        final orderId = argument is int
+            ? argument
+            : int.tryParse(argument?.toString() ?? '');
+        return OrderDetailView(orderId: orderId);
       },
       binding: OrdersBinding(),
     ),
@@ -193,7 +203,7 @@ class AppRoutes {
     GetPage(
       name: addAddress,
       page: () => AddPlaceScreen(),
-      binding: AddressBinding(),
+      binding: AddressBinding(loadSavedAddressesOnInit: false),
     ),
 
     GetPage(
@@ -201,10 +211,15 @@ class AppRoutes {
       page: () => const SettingsPage(),
       binding: SettingsBinding(),
     ),
-    GetPage(name: privacyPolicy, page: () => const PrivacyPolicyScreen()),
+    GetPage(
+      name: privacyPolicy,
+      page: () => const PrivacyPolicyScreen(),
+      binding: SettingsBinding(),
+    ),
     GetPage(
       name: termsAndConditions,
       page: () => const TermsAndConditionsScreen(),
+      binding: SettingsBinding(),
     ),
 
     // ROUTES_END

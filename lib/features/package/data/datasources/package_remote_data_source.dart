@@ -1,5 +1,4 @@
-import 'package:ramro_postal_service/core/constants/app_exports.dart';
-
+import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
 import '../models/available_package.dart';
 
@@ -15,6 +14,10 @@ class PackageRemoteDataSourceImpl implements PackageRemoteDataSource {
     final response = await apiClient.get(
       ApiConstant.availablePackages,
       needToken: true,
+      checkConnectivity: true,
+      maxRetries: 1,
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 12),
     );
     final List<dynamic> data = response.data;
     return data.map((json) => AvailablePackageModel.fromJson(json)).toList();

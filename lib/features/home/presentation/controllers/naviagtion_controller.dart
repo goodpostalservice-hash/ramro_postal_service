@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:flutter_mapbox_navigation_plus/flutter_mapbox_navigation_plus.dart';
+import 'package:ramro_postal_service/core/constants/app_exports.dart';
 
 class MapboxNavigationController extends GetxController {
   final RxBool isInitialized = false.obs;
@@ -144,7 +145,7 @@ class MapboxNavigationController extends GetxController {
 
       case MapBoxEvent.route_build_failed:
         routeBuilt.value = false;
-        Get.snackbar('Route failed', 'Could not build navigation route.');
+        AppSnackbar.error('Route failed: Could not build navigation route.');
         break;
 
       case MapBoxEvent.navigation_running:
@@ -163,7 +164,6 @@ class MapboxNavigationController extends GetxController {
       case MapBoxEvent.navigation_cancelled:
         routeBuilt.value = false;
         isNavigating.value = false;
-        await finishNavigation();
         break;
 
       default:

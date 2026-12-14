@@ -41,4 +41,21 @@ class MyQRResponse {
     createdAt = json['created_at'];
     updatedAt = json['updated_at'];
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'uuid': uuid,
+      'user_id': userId,
+      'user_type': userType,
+      'label': label,
+      'full_address': fullAddress,
+      'destination_latitude': destinationLatitude,
+      'destination_longitude': destinationLongitude,
+      'qrcode_path': qrcodePath,
+      'remarks': remarks,
+      'created_at': createdAt,
+      'updated_at': updatedAt,
+    };
+  }
 }

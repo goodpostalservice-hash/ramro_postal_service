@@ -1,22 +1,33 @@
-class RegisterResponse {
-  bool? success;
-  String? message;
-  Data? data;
+import '../../../../core/models/api_response_metadata.dart';
 
-  RegisterResponse({this.success, this.message, this.data});
+class RegisterResponse extends ApiResponseMetadata {
+  final Data? data;
 
-  RegisterResponse.fromJson(Map<String, dynamic> json) {
-    success = json['success'];
-    message = json['message'];
-    data = json['data'] is Map<String, dynamic>
-        ? Data.fromJson(json['data'])
-        : null;
+  const RegisterResponse({
+    super.success,
+    super.message,
+    super.errorCode,
+    super.errors,
+    this.data,
+  });
+
+  factory RegisterResponse.fromJson(Map<String, dynamic> json) {
+    final metadata = ApiResponseMetadata.fromJson(json);
+    final responseData = json['data'];
+    return RegisterResponse(
+      success: metadata.success,
+      message: metadata.message,
+      errorCode: metadata.errorCode,
+      errors: metadata.errors,
+      data: responseData is Map
+          ? Data.fromJson(_stringKeyedMap(responseData))
+          : null,
+    );
   }
 
+  @override
   Map<String, dynamic> toJson() {
-    final Map<String, dynamic> data = <String, dynamic>{};
-    data['success'] = success;
-    data['message'] = message;
+    final data = super.toJson();
     if (this.data != null) {
       data['data'] = this.data!.toJson();
     }
@@ -31,7 +42,10 @@ class Data {
   Data({this.user, this.token});
 
   Data.fromJson(Map<String, dynamic> json) {
-    user = json['user'] != null ? User.fromJson(json['user']) : null;
+    final responseUser = json['user'];
+    user = responseUser is Map
+        ? User.fromJson(_stringKeyedMap(responseUser))
+        : null;
     token = json['token'];
   }
 
@@ -50,12 +64,12 @@ class User {
   String? uuid;
   String? firstName;
   String? lastName;
-  Null image;
-  dynamic email;
-  Null emailVerifiedAt;
+  String? image;
+  String? email;
+  String? emailVerifiedAt;
   String? countryCode;
   String? phone;
-  int? isPhoneVerified;
+  bool? isPhoneVerified;
   String? currentLatitude;
   String? currentLongitude;
   String? currentCoordinates;
@@ -66,7 +80,7 @@ class User {
   String? lastLoginIp;
   String? lastLoginAt;
   String? userType;
-  dynamic isOnline;
+  bool? isOnline;
   String? status;
   String? createdAt;
   String? updatedAt;
@@ -153,4 +167,10 @@ class User {
     data['updated_at'] = updatedAt;
     return data;
   }
+}
+
+Map<String, dynamic> _stringKeyedMap(Map<dynamic, dynamic> source) {
+  return <String, dynamic>{
+    for (final entry in source.entries) entry.key.toString(): entry.value,
+  };
 }

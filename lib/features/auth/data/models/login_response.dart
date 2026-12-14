@@ -1,34 +1,44 @@
-class LoginResponse {
-  bool? success;
-  String? message;
-  bool? isVerified;
-  Data? data;
-  Verification? verification;
+import '../../../../core/models/api_response_metadata.dart';
 
-  LoginResponse({
-    this.success,
-    this.message,
+class LoginResponse extends ApiResponseMetadata {
+  final bool? isVerified;
+  final Data? data;
+  final Verification? verification;
+
+  const LoginResponse({
+    super.success,
+    super.message,
+    super.errorCode,
+    super.errors,
     this.isVerified,
     this.data,
     this.verification,
   });
 
-  LoginResponse.fromJson(Map<String, dynamic> json) {
-    success = json['success'];
-    message = json['message'];
-    isVerified = json['is_verified'];
-    data = json['data'] is Map<String, dynamic>
-        ? Data.fromJson(json['data'])
-        : null;
-    verification = json['verification'] != null
-        ? Verification.fromJson(json['verification'])
-        : null;
+  factory LoginResponse.fromJson(Map<String, dynamic> json) {
+    final metadata = ApiResponseMetadata.fromJson(json);
+    final rawIsVerified = json['is_verified'] ?? json['is_verifies'];
+    final responseData = json['data'];
+    final verificationData = json['verification'];
+
+    return LoginResponse(
+      success: metadata.success,
+      message: metadata.message,
+      errorCode: metadata.errorCode,
+      errors: metadata.errors,
+      isVerified: rawIsVerified is bool ? rawIsVerified : null,
+      data: responseData is Map
+          ? Data.fromJson(_stringKeyedMap(responseData))
+          : null,
+      verification: verificationData is Map
+          ? Verification.fromJson(_stringKeyedMap(verificationData))
+          : null,
+    );
   }
 
+  @override
   Map<String, dynamic> toJson() {
-    final Map<String, dynamic> data = <String, dynamic>{};
-    data['success'] = success;
-    data['message'] = message;
+    final data = super.toJson();
     data['is_verified'] = isVerified;
     if (this.data != null) {
       data['data'] = this.data!.toJson();
@@ -47,7 +57,10 @@ class Data {
   Data({this.user, this.token});
 
   Data.fromJson(Map<String, dynamic> json) {
-    user = json['user'] != null ? User.fromJson(json['user']) : null;
+    final responseUser = json['user'];
+    user = responseUser is Map
+        ? User.fromJson(_stringKeyedMap(responseUser))
+        : null;
     token = json['token'];
   }
 
@@ -196,4 +209,10 @@ class Verification {
     data['kyc'] = kyc;
     return data;
   }
+}
+
+Map<String, dynamic> _stringKeyedMap(Map<dynamic, dynamic> source) {
+  return <String, dynamic>{
+    for (final entry in source.entries) entry.key.toString(): entry.value,
+  };
 }

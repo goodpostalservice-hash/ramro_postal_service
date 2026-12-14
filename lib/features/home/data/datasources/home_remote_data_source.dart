@@ -1,4 +1,5 @@
 import 'package:ramro_postal_service/core/constants/app_exports.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../../core/network/api_client.dart';
 import '../models/map_data_request.dart';
@@ -14,13 +15,16 @@ class HomeRemoteDataSourceImpl implements HomeRemoteDataSource {
   @override
   Future<MapDataResponse> getMapData(MapDataRequest request) async {
     final response = await apiClient.get(
-     ApiConstant.houseNumber,
+      ApiConstant.houseNumber,
       queryParameters: request.toJson(),
       needToken: true,
     );
 
-    return MapDataResponse.fromJson(response.data);
+    final json = Map<String, dynamic>.from(response.data as Map);
+    final rows = json['data'];
+    if (rows is List && rows.length >= 1000) {
+      return compute(MapDataResponse.fromJson, json);
+    }
+    return MapDataResponse.fromJson(json);
   }
-
-
 }

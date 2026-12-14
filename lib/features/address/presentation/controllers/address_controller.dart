@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:ramro_postal_service/core/constants/app_exports.dart';
 import 'package:ramro_postal_service/features/home/presentation/controllers/home_controller.dart';
+import '../../../../core/models/data_snapshot.dart';
+import '../../../../core/storage/storage_util.dart';
 import '../../../../core/usecases/usecase.dart';
 import '../../data/models/add_location_request.dart';
 import '../../domain/usecases/add_missing_place_usecase.dart';
@@ -21,6 +24,7 @@ class AddressController extends GetxController {
   final AddMissingPlaceUseCase addMissingPlaceUseCase;
   final DeleteSavedAddressUseCase deleteSavedAddressUseCase;
   final GetMapDataUseCase getMapDataUseCase;
+  final bool loadSavedAddressesOnInit;
   // USECASE_FIELDS_END
 
   AddressController({
@@ -30,6 +34,7 @@ class AddressController extends GetxController {
     required this.addMissingPlaceUseCase,
     required this.deleteSavedAddressUseCase,
     required this.getMapDataUseCase,
+    this.loadSavedAddressesOnInit = true,
     // USECASE_CONSTRUCTOR_END
   }) {
     _houseMarkerController = HouseMarkerController(
@@ -41,6 +46,8 @@ class AddressController extends GetxController {
   final isLoading = false.obs;
   final isSaving = false.obs;
   final resultList = <Addresses>[].obs;
+  final savedAddressesSnapshot = Rxn<DataSnapshot<SavedAddressResponse>>();
+  final savedAddressesError = RxnString();
   final addingPlace = false.obs;
   final isDeleting = false.obs;
 
@@ -61,6 +68,7 @@ class AddressController extends GetxController {
   final subZoneController = TextEditingController();
   final streetController = TextEditingController();
   final houseNumberController = TextEditingController();
+  final fullAddressNameController = TextEditingController();
   final noteController = TextEditingController();
 
   final isToLoadMore = false.obs;
@@ -112,28 +120,41 @@ class AddressController extends GetxController {
     streetController.dispose();
     noteController.dispose();
     houseNumberController.dispose();
+    fullAddressNameController.dispose();
     super.onClose();
   }
 
   // API_METHODS_START
   // API_METHODS_END
-  Future<void> getsavedaddress() async {
+  Future<void> getsavedaddress({bool forceRefresh = false}) async {
+    if (!_canUseSavedAddresses) {
+      resultList.clear();
+      savedAddressesSnapshot.value = null;
+      savedAddressesError.value = null;
+      return;
+    }
+
     try {
       isLoading.value = true;
+      savedAddressesError.value = null;
 
-      final result = await getsavedaddressUseCase(const NoParams());
+      final result = forceRefresh
+          ? await getsavedaddressUseCase.refresh()
+          : await getsavedaddressUseCase(const NoParams());
 
       result.fold(
         (failure) {
-          Get.snackbar('Error', failure.message);
+          _recordSavedAddressFailure(failure.message);
         },
-        (response) {
+        (snapshot) {
+          savedAddressesSnapshot.value = snapshot;
+          final response = snapshot.data;
           resultList.clear();
           resultList.assignAll(response.addresses ?? []);
         },
       );
     } catch (e) {
-      Get.snackbar('Error', e.toString());
+      _recordSavedAddressFailure(e.toString());
     } finally {
       isLoading.value = false;
     }
@@ -145,14 +166,15 @@ class AddressController extends GetxController {
 
       final result = await saveAddressUseCase(request);
 
-      return result.fold(
+      return await result.fold<Future<bool>>(
         (failure) {
-          Get.snackbar('Error', failure.message);
-          return false;
+          AppSnackbar.error(failure.message);
+          return Future.value(false);
         },
-        (response) {
-          getsavedaddress();
-          return response.success!;
+        (response) async {
+          final wasSaved = response.success == true;
+          if (wasSaved) await getsavedaddress(forceRefresh: true);
+          return wasSaved;
         },
       );
     } catch (e) {
@@ -171,17 +193,16 @@ class AddressController extends GetxController {
 
       result.fold(
         (failure) {
-          Get.snackbar('Error', failure.message);
+          AppSnackbar.error(failure.message);
         },
         (response) {
-          Get.snackbar(
-            'Success',
+          AppSnackbar.success(
             response.message ?? 'Request completed successfully',
           );
         },
       );
     } catch (e) {
-      Get.snackbar('Error', e.toString());
+      AppSnackbar.error(e.toString());
     } finally {
       addingPlace.value = false;
     }
@@ -192,10 +213,19 @@ class AddressController extends GetxController {
     super.onInit();
     latitudeController.text = initialPosition.latitude.toString();
     longitudeController.text = initialPosition.longitude.toString();
-    getsavedaddress();
+    if (loadSavedAddressesOnInit && _canUseSavedAddresses) {
+      getsavedaddress();
+    }
   }
 
+  bool get _canUseSavedAddresses => SStorageUtil.getUserRole() == 'user';
+
   Future<void> deleteSavedAddress(int id, BuildContext ctx) async {
+    if (savedAddressesSnapshot.value?.isStale != false) {
+      AppSnackbar.error('Refresh required');
+      return;
+    }
+
     try {
       isDeleting.value = true;
 
@@ -203,23 +233,35 @@ class AddressController extends GetxController {
 
       result.fold(
         (failure) {
-          Get.snackbar('Error', failure.message);
+          AppSnackbar.error(failure.message);
         },
         (response) async {
           if (response.success == true) {
-            Get.snackbar('Success', response.message);
-            Navigator.of(ctx).pop();
-            // Close the dialog after deletion
-            await getsavedaddress();
+            AppSnackbar.success(response.message);
+            if (ctx.mounted) Navigator.of(ctx).pop();
+            resultList.removeWhere((address) => address.id == id);
+            savedAddressesSnapshot.value?.data.addresses?.removeWhere(
+              (address) => address.id == id,
+            );
+            await getsavedaddress(forceRefresh: true);
           } else {
-            Get.snackbar('Error', response.message);
+            AppSnackbar.error(response.message);
           }
         },
       );
     } catch (e) {
-      Get.snackbar('Error', e.toString());
+      AppSnackbar.error(e.toString());
     } finally {
       isDeleting.value = false;
+    }
+  }
+
+  void _recordSavedAddressFailure(String message) {
+    savedAddressesError.value = message;
+    final snapshot = savedAddressesSnapshot.value;
+    if (snapshot != null) {
+      savedAddressesSnapshot.value = snapshot.asStale();
+      AppSnackbar.error(message);
     }
   }
 }

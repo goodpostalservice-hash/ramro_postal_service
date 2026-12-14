@@ -5,12 +5,12 @@ import 'package:ramro_postal_service/features/auth/data/models/register_request.
 import 'package:ramro_postal_service/features/auth/presentation/controllers/auth_controller.dart';
 
 class RegisterScreen extends StatefulWidget {
-  static String phone = '';
+  final String phone;
 
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.phone = ''});
 
   @override
-  _RegisterScreenState createState() => _RegisterScreenState();
+  State<RegisterScreen> createState() => _RegisterScreenState();
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
@@ -22,7 +22,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _firstNameController = TextEditingController();
   final _lastNameController = TextEditingController();
   final _emailController = TextEditingController();
-  final _phoneController = TextEditingController();
 
   late bool initButton;
 
@@ -34,6 +33,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void initState() {
     super.initState();
     initButton = false;
+  }
+
+  @override
+  void dispose() {
+    _firstNameController.dispose();
+    _lastNameController.dispose();
+    _emailController.dispose();
+    super.dispose();
   }
 
   final authController = Get.find<AuthController>();
@@ -51,13 +58,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
               children: [
                 customBackButton(context),
                 Text(
-                  'Create Your Account',
+                  'Complete Your Account',
                   style: CustomTextStyles.headlineMedium_32_600,
                 ),
                 Padding(
                   padding: AppSpacing.symmetric(vertical: AppSpacing.sm),
                   child: Text(
-                    'Enter full name',
+                    'Complete your registration / KYC details',
                     style: CustomTextStyles.bodyMediumBlack1000_14_500,
                   ),
                 ),
@@ -123,12 +130,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
       child: Obx(
         () => AppButton(
           onPressed: () {
+            final routePhone = widget.phone.trim();
             final request = RegisterRequest(
               firstName: _firstNameController.text.toString(),
               lastName: _lastNameController.text.toString(),
               email: _emailController.text.toString(),
               countryCode: '977',
-              phone: authController.phoneController.text.toString(),
+              phone: routePhone.isNotEmpty
+                  ? routePhone
+                  : authController.phoneController.text.trim(),
             );
 
             if (formKey.currentState!.validate()) {
@@ -137,7 +147,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           },
           isLoading: authController.isRegistering.value,
           loadingText: 'Please wait'.toUpperCase(),
-          label: 'Register Account'.toUpperCase(),
+          label: 'Complete Account'.toUpperCase(),
           borderRadius: AppRadius.textField,
         ),
       ),

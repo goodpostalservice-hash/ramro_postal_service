@@ -1,3 +1,1 @@
-        class ImageConstant {
-        }
-        
+class ImageConstant {}

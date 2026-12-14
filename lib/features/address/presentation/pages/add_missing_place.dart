@@ -190,6 +190,13 @@ class AddPlaceScreen extends GetView<AddressController> {
                         validator: (v) =>
                             (v == null || v.trim().isEmpty) ? 'Required' : null,
                       ),
+                      const _FieldLabel('Full Address Name'),
+                      CustomTextFormField(
+                        controller: controller.fullAddressNameController,
+                        hint: 'Enter full address name',
+                        validator: (v) =>
+                            (v == null || v.trim().isEmpty) ? 'Required' : null,
+                      ),
 
                       // Address
                       const _FieldLabel('Note'),
@@ -212,8 +219,7 @@ class AddPlaceScreen extends GetView<AddressController> {
 
                       Obx(
                         () => AppButton(
-                          label: 'Update Address',
-                          loadingText: 'Please wait…',
+                          label: 'Request Address',
                           isLoading: controller.addingPlace.value,
                           onPressed: controller.addingPlace.value
                               ? null
@@ -236,6 +242,9 @@ class AddPlaceScreen extends GetView<AddressController> {
                                     street: controller.streetController.text,
                                     houseNumber:
                                         controller.houseNumberController.text,
+                                    fullAddressDetail: controller
+                                        .fullAddressNameController
+                                        .text,
                                     locationName:
                                         controller.noteController.text,
                                   );

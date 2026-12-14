@@ -20,12 +20,18 @@ class SubscriptionRemoteDataSourceImpl implements SubscriptionRemoteDataSource {
     final response = await apiClient.get(
       ApiConstant.subscription,
       needToken: true,
+      validStatusCodes: const [404],
     );
+
+    // A user without a subscription can legitimately receive 404 from this
+    // endpoint. Represent that as an empty state instead of an API failure so
+    // the user can still choose their first package.
+    if (response.statusCode == 404) {
+      return const MySubscriptionResponse(success: false, subscription: null);
+    }
 
     return MySubscriptionResponse.fromJson(response.data);
   }
-
-
 
   @override
   Future<SuccessResponse> renewSubscription(SubscribeRequest request) async {
@@ -37,16 +43,15 @@ class SubscriptionRemoteDataSourceImpl implements SubscriptionRemoteDataSource {
 
     return SuccessResponse.fromJson(response.data);
   }
+
   @override
   Future<SuccessResponse> subscribePackage(SubscribeRequest request) async {
     final response = await apiClient.post(
-      '/subscribe',
+      ApiConstant.subscribePackage,
       data: request.toJson(),
       needToken: true,
     );
 
     return SuccessResponse.fromJson(response.data);
   }
-
-
 }

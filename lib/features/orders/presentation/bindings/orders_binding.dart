@@ -76,6 +76,7 @@ class OrdersBinding extends Bindings {
       () => AvailableOrderController(
         // AvailableOrderController_USECASES_START
         getAvailableOrdersUseCase: Get.find<GetAvailableOrdersUseCase>(),
+        acceptOrderUseCase: Get.find<AcceptOrderUseCase>(),
         // AvailableOrderController_USECASES_END
       ),
     );

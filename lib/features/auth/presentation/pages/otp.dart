@@ -395,6 +395,7 @@ class OTPScreenState extends State<OTPScreen> {
                                 child: AppButton(
                                   label: 'Resend again',
                                   isLoading: authController.isResending.value,
+                                  loadingText: 'Resending',
                                   onPressed: onResend,
                                 ),
                               ),

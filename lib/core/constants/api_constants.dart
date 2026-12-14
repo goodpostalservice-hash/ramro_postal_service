@@ -18,6 +18,8 @@ class ApiConstant {
   static String driverLogin = '$baseUrl/driver/login';
   static String driverVerify = '$baseUrl/driver/check-otp';
   static String driverResendOtp = '$baseUrl/driver/resend-otp';
+  static String driverProfile = '$baseUrl/driver/profile';
+  static String driverUpdateProfile = '$baseUrl/driver/update-profile';
   static String availableOrder = '$baseUrl/driver/available-orders';
   static String driverOrderHistory = '$baseUrl/driver/order-history';
   static String orderEstimate = '$baseUrl/order-estimate';
@@ -51,4 +53,5 @@ class ApiConstant {
   static String wallet = '$baseUrl/wallet';
   static String subscription = '$baseUrl/my-subscription';
   static String renewSubscription = '$baseUrl/renew-subscription';
+  static String subscribePackage = '$baseUrl/subscribe-package';
 }

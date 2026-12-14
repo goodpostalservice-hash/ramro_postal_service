@@ -2,7 +2,7 @@
 class SAppAssets {
   SAppAssets._();
 
-  /// Assets for bannersFoodBanner
+/// Assets for bannersFoodBanner
   /// assets/banners/food_banner.jpg
   static const String bannersFoodBanner = "assets/banners/food_banner.jpg";
 

@@ -22,6 +22,10 @@ class AddressRemoteDataSourceImpl implements AddressRemoteDataSource {
     final response = await apiClient.get(
       ApiConstant.getSavedAddress,
       needToken: true,
+      checkConnectivity: true,
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 12),
+      maxRetries: 1,
     );
 
     return SavedAddressResponse.fromJson(response.data);

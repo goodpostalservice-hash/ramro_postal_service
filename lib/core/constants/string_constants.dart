@@ -1,6 +1,3 @@
-        import 'dart:core';
+import 'dart:core';
 
-class StringConstants {
-
-  }
-        
+class StringConstants {}
